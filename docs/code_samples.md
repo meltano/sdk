@@ -382,7 +382,7 @@ def backoff_wait_generator() -> Callable[..., Generator[float, Any, None]]:
     return backoff.constant(interval=10)
 ```
 
-By default, when a [`RetriableAPIError`](singer_sdk.exceptions.RetriableAPIError) carries a response with a `Retry-After` header, the stream waits for the time that header gives.
+By default, when a {py:class}`~singer_sdk.exceptions.RetriableAPIError` carries a response with a `Retry-After` header, the stream waits for the time that header gives.
 Other rate-limit headers have no common format, so they are not read by default.
 To read one, override [`get_wait_time_from_response`](singer_sdk.RESTStream.get_wait_time_from_response) and return the seconds to wait, or `None` to use exponential backoff.
 For example, for an API that sends `X-RateLimit-Reset` as a Unix timestamp:
