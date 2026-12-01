@@ -40,9 +40,9 @@ license-files = [ "LICENSE" ]
 requires-python = ">=3.10"
 dependencies = [
     {%- if extras %}
-    "singer-sdk[{{ extras|join(',') }}]~=0.54.7",
+    "singer-sdk[{{ extras|join(',') }}]~=0.54.9",
     {%- else %}
-    "singer-sdk~=0.54.7",
+    "singer-sdk~=0.54.9",
     {%- endif %}
     {%- if cookiecutter.stream_type in ["REST", "GraphQL"] %}
     "requests~=2.34.0",
@@ -115,6 +115,7 @@ filterwarnings = [
     "error",
     "once:No records were available to test:UserWarning",
     "once:Fields in transformed catalog but not in records:UserWarning",
+    "once:Python 3.* its end of life:FutureWarning",
 ]
 log_level = "INFO"
 minversion = "9"

@@ -2,6 +2,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = {
+    "datetime",
+    "fsspec",
+    "singer_sdk.exceptions",
+    "singer_sdk.helpers._util",
+    "singer_sdk.helpers.types",
+    "singer_sdk.streams.core",
+    "singer_sdk.tap_base",
+}
+
 import abc
 import functools
 import sys
@@ -19,7 +29,7 @@ else:
 
 
 if t.TYPE_CHECKING:
-    import datetime
+    import datetime as dt
 
     import fsspec
 
@@ -117,7 +127,7 @@ class FileStream(Stream, abc.ABC):
 
         path: str = context[SDC_META_FILEPATH]
 
-        mtime: datetime.datetime | None
+        mtime: dt.datetime | None
         try:
             mtime = self.filesystem.modified(path)
         except NotImplementedError:  # pragma: no cover

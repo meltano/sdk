@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = {"fsspec", "tempfile", "upath", "urllib.parse"}
+
 import enum
 import os.path
 import tempfile
@@ -31,6 +33,9 @@ class BatchFileFormat(str, enum.Enum):
     PARQUET = "parquet"
     """Parquet format."""
 
+    ARROW = "arrow"
+    """Arrow IPC file format."""
+
 
 @dataclass(slots=True)
 class BaseBatchFileEncoding:
@@ -57,7 +62,7 @@ class BaseBatchFileEncoding:
 class JSONLinesEncoding(BaseBatchFileEncoding):
     """JSON Lines encoding for batch files."""
 
-    format: t.Literal["jsonl"] = "jsonl"
+    format: t.Literal["jsonl"] = "jsonl"  # ty: ignore[incompatible-mutable-override]
 
 
 @deprecated(
@@ -68,7 +73,7 @@ class JSONLinesEncoding(BaseBatchFileEncoding):
 class ParquetEncoding(BaseBatchFileEncoding):
     """Parquet encoding for batch files."""
 
-    format: t.Literal["parquet"] = "parquet"
+    format: t.Literal["parquet"] = "parquet"  # ty: ignore[incompatible-mutable-override]
 
 
 @dataclass(slots=True)
@@ -139,7 +144,7 @@ class StorageTarget:
     def _root_path(self) -> UPath:
         """The root path of the storage target."""
         # https://github.com/fsspec/universal_pathlib/issues/435
-        return UPath(self.root, **self.params).resolve()  # type: ignore[no-any-return] # ty: ignore[call-non-callable]
+        return UPath(self.root, **self.params).resolve()  # type: ignore[no-any-return]
 
     @staticmethod
     def split_url(url: str) -> tuple[str, str]:
@@ -151,7 +156,7 @@ class StorageTarget:
         Returns:
             A tuple of the head and tail parts of the URL.
         """
-        url_path = UPath(url)  # ty: ignore[call-non-callable]
+        url_path = UPath(url)
         head, tail = url_path.parts[:-1], url_path.parts[-1]
         return url_path.with_segments(*head).as_uri(), tail
 
@@ -238,21 +243,21 @@ class BatchConfig:
             self.batch_size = DEFAULT_BATCH_SIZE  # type: ignore[unreachable]
 
     def asdict(self) -> dict[str, t.Any]:
-        """Return a dictionary representation of the message.
+        """Return a dictionary representation of the config.
 
         Returns:
-            A dictionary with the defined message fields.
+            A dictionary with the defined config fields.
         """
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict[str, t.Any]) -> BatchConfig:
-        """Create an encoding from a dictionary.
+        """Create a config object from a dictionary.
 
         Args:
-            data: The dictionary to create the message from.
+            data: The dictionary to create the config from.
 
         Returns:
-            The created message.
+            The created config object.
         """
         return cls(**data)

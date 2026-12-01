@@ -2,6 +2,16 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = {
+    "collections.abc",
+    "importlib.metadata",
+    "json",
+    "packaging.specifiers",
+    "packaging.version",
+    "singer_sdk.helpers.capabilities",
+    "textwrap",
+}
+
 import abc
 import dataclasses
 import json
@@ -91,7 +101,7 @@ def python_versions(package_metadata: PackageMetadata) -> list[str]:
     """
     # TODO: Remove these ignores when we drop support for Python 3.12
     # (This PackageMetadata protocol is a hot mess)
-    requires_python = package_metadata.get("Requires-Python", f">={_PY_MIN_VERSION}")  # type: ignore[attr-defined,unused-ignore]  # ty:ignore[unresolved-attribute,unused-ignore-comment]
+    requires_python = package_metadata.get("Requires-Python", f">={_PY_MIN_VERSION}")  # type: ignore[attr-defined,unused-ignore]  # ty:ignore[missing-attribute]
     classifiers = [
         classifier.split("::")[-1].strip()
         for classifier in package_metadata.get_all("Classifier", [])

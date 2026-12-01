@@ -23,6 +23,7 @@ Custom base capabilities
 The following capabilities have to be implemented in the plugin.
 
 .. autoattribute:: PluginCapabilities.ACTIVATE_VERSION
+.. autoattribute:: PluginCapabilities.STATE
 
 Tap Capabilities
 ----------------
@@ -39,6 +40,7 @@ The following capabilities are supported by default.
 .. autoattribute:: TapCapabilities.CATALOG
 .. autoattribute:: TapCapabilities.STATE
 .. autoattribute:: TapCapabilities.TEST
+.. autoattribute:: TapCapabilities.START_DATE
 
 =======================
 Custom tap capabilities

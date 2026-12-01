@@ -14,6 +14,7 @@
     "catalog",
     "state",
     "discover",
+    "start-date",
     "about",
     "activate-version",
     "stream-maps",
@@ -519,8 +520,17 @@
             "description": "Defines the storage layer to use when writing batch files"
           }
         },
-        "title": "Batch Configuration",
-        "description": "Configuration for BATCH message capabilities."
+        "title": "Tap BATCH Configuration",
+        "description": "Configuration for emitting BATCH messages."
+      },
+      "start_date": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time",
+        "title": "Start Date",
+        "description": "The earliest record date to sync"
       }
     },
     "required": [

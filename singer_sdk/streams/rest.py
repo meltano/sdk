@@ -2,6 +2,30 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = {
+    "backoff",
+    "backoff.types",
+    "copy",
+    "datetime",
+    "decimal",
+    "http",
+    "logging",
+    "requests",
+    "requests.exceptions",
+    "singer_sdk",
+    "singer_sdk.authenticators",
+    "singer_sdk.exceptions",
+    "singer_sdk.helpers._compat",
+    "singer_sdk.helpers._packaging",
+    "singer_sdk.helpers.jsonpath",
+    "singer_sdk.helpers.types",
+    "singer_sdk.pagination",
+    "singer_sdk.singerlib",
+    "singer_sdk.tap_base",
+    "urllib.parse",
+    "warnings",
+}
+
 import abc
 import copy
 import decimal
@@ -271,7 +295,7 @@ class _HTTPStream(Stream, abc.ABC, t.Generic[_TToken]):  # noqa: PLR0904
                 SingerSDKDeprecationWarning,
                 stacklevel=2,
             )
-            return self.rest_method  # type: ignore[no-any-return]  # ty:ignore[invalid-return-type]
+            return self.rest_method  # type: ignore[no-any-return]  # ty:ignore[invalid-explicit-return]
 
         return "GET"
 
@@ -485,7 +509,7 @@ class _HTTPStream(Stream, abc.ABC, t.Generic[_TToken]):  # noqa: PLR0904
             A :class:`requests.PreparedRequest` object.
         """
         request = requests.Request(*args, **kwargs)
-        request.headers.setdefault("User-Agent", self.user_agent)  # type: ignore[attr-defined] # ty: ignore[unresolved-attribute]
+        request.headers.setdefault("User-Agent", self.user_agent)  # type: ignore[attr-defined] # ty: ignore[missing-attribute]
         self.requests_session.auth = self.authenticator
         return self.requests_session.prepare_request(request)
 

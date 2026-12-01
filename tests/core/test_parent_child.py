@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 import io
 import json
 import logging
@@ -24,7 +24,7 @@ if t.TYPE_CHECKING:
 
     from singer_sdk.helpers.types import Context, Record
 
-DATETIME = datetime.datetime(2022, 1, 1, tzinfo=datetime.timezone.utc)
+DATETIME = dt.datetime(2022, 1, 1, tzinfo=dt.timezone.utc)
 
 
 class Parent(Stream):
@@ -365,7 +365,7 @@ def test_preprocess_context_removes_large_payload(
         @override
         def preprocess_context(self, context: Context) -> Context:
             """Remove large payload from parent context."""
-            self.set_numbers(context.pop("large_payload", []))  # ty:ignore[unresolved-attribute]
+            self.set_numbers(context.pop("large_payload", []))  # ty:ignore[missing-attribute]
             return context
 
         @override

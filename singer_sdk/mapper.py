@@ -5,10 +5,28 @@ Mappers allow inline stream transformation, filtering, aliasing, and duplication
 
 from __future__ import annotations
 
+__lazy_modules__ = {
+    "ast",
+    "copy",
+    "datetime",
+    "faker",
+    "fnmatch",
+    "hashlib",
+    "importlib.util",
+    "json",
+    "singer_sdk.exceptions",
+    "singer_sdk.helpers._catalog",
+    "singer_sdk.helpers._flattening",
+    "singer_sdk.singerlib.catalog",
+    "singer_sdk.singerlib.types",
+    "singer_sdk.typing",
+    "uuid",
+}
+
 import abc
 import ast
 import copy
-import datetime
+import datetime as dt
 import fnmatch
 import hashlib
 import importlib.util
@@ -427,7 +445,7 @@ class CustomStreamMap(StreamMap):
         funcs: dict[str, t.Any] = dict(simpleeval.DEFAULT_FUNCTIONS)
         funcs["md5"] = md5
         funcs["sha256"] = sha256
-        funcs["datetime"] = simpleeval.ModuleWrapper(datetime)
+        funcs["datetime"] = simpleeval.ModuleWrapper(dt)
         funcs["bool"] = bool
         funcs["json"] = simpleeval.ModuleWrapper(json)
         funcs["uuid4"] = uuid4

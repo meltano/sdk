@@ -19,6 +19,8 @@ nox -s test-packages      # Run package integration tests
 nox -s typing             # Type checking
 ```
 
+**After every code change, run `nox -s typing` (and fix any new diagnostics) before considering the work done or opening a PR.** It runs mypy and ty on Python 3.10 and 3.15; some diagnostics only show up on one version.
+
 ### Linting & Formatting
 
 ```bash
@@ -94,6 +96,11 @@ warnings.warn("...", SingerSDKPendingDeprecationWarning, stacklevel=2)
 ```
 
 **Deprecation policy**: at least 3 months / 3 feature releases notice, named removal version required. See `docs/release_process.md` and `docs/deprecation.md`.
+
+**Every new deprecation must be documented in `docs/deprecation.md`** in the same PR that adds the warning:
+under the removal version's heading if one is named, otherwise under "Pending Deprecations". If users need
+to change their code, also add a migration note or guide and link to it from both the warning message and
+`docs/deprecation.md`.
 
 ## Architecture
 

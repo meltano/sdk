@@ -2,6 +2,26 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = {
+    "click",
+    "collections.abc",
+    "copy",
+    "joblib",
+    "pathlib",
+    "singer_sdk.configuration._dict_config",
+    "singer_sdk.exceptions",
+    "singer_sdk.helpers._batch",
+    "singer_sdk.helpers._compat",
+    "singer_sdk.mapper",
+    "singer_sdk.singerlib.encoding.base",
+    "singer_sdk.singerlib.json",
+    "singer_sdk.singerlib.types",
+    "singer_sdk.sinks",
+    "singer_sdk.sql",
+    "types",
+    "warnings",
+}
+
 import abc
 import copy
 import sys
@@ -12,18 +32,14 @@ import warnings
 import click
 from joblib import Parallel, delayed, parallel_config
 
+from singer_sdk.configuration._dict_config import merge_missing_config_jsonschema
 from singer_sdk.exceptions import RecordsWithoutSchemaException
 from singer_sdk.helpers._batch import BaseBatchFileEncoding
 from singer_sdk.helpers._compat import SingerSDKDeprecationWarning
 from singer_sdk.helpers.capabilities import (
-    ACTIVATE_VERSION_CONFIG,
-    ADD_RECORD_METADATA_CONFIG,
-    BATCH_CONFIG,
-    TARGET_BATCH_SIZE_ROWS_CONFIG,
-    TARGET_LOAD_METHOD_CONFIG,
-    TARGET_VALIDATE_RECORDS_CONFIG,
     PluginCapabilities,
     TargetCapabilities,
+    target_config_for_capabilities,
 )
 from singer_sdk.io_base import SingerReader
 from singer_sdk.plugin_base import BaseSingerReader, _ConfigInput
@@ -69,7 +85,7 @@ class Target(BaseSingerReader, abc.ABC):
     """The message reader class to use for reading messages."""
 
     #: A list of plugin capabilities supported by this target.
-    capabilities: t.ClassVar[list[CapabilitiesEnum]] = [
+    capabilities: t.ClassVar[t.Sequence[CapabilitiesEnum]] = [
         PluginCapabilities.ABOUT,
         PluginCapabilities.STREAM_MAPS,
         PluginCapabilities.FLATTENING,
@@ -523,6 +539,8 @@ class Target(BaseSingerReader, abc.ABC):
                 sink._clean_up()  # ruff:ignore[private-member-access]
 
         if self._latest_state:
+            if state_id := self.config.get("state_id"):
+                self.write_state(state_id, copy.deepcopy(self._latest_state))
             self._write_state_message(copy.deepcopy(self._latest_state))
 
         self._reset_max_record_age()
@@ -555,6 +573,20 @@ class Target(BaseSingerReader, abc.ABC):
 
         with parallel_config(backend="threading", n_jobs=parallelism):
             Parallel()(delayed(_drain_sink)(sink=sink) for sink in sink_list)
+
+    def write_state(self, state_id: str, state: dict) -> None:
+        """Write the state to the destination.
+
+        When the ``state_id`` setting is set, the target calls this method after
+        all sinks drain, and before it emits the state to stdout. The default
+        implementation does nothing. Override it in a target that declares
+        :attr:`~singer_sdk.helpers.capabilities.PluginCapabilities.STATE`.
+
+        Args:
+            state_id: The ID of the state, from the ``state_id`` setting.
+            state: The latest state, which is safe to persist because all
+                records that it covers are drained.
+        """
 
     def _write_state_message(self, state: dict) -> None:
         """Emit the stream's latest state.
@@ -605,7 +637,7 @@ class Target(BaseSingerReader, abc.ABC):
         about_format: str | None = None,
         config: _ConfigInput | None = None,
         file_input: t.IO[str] | None = None,
-    ) -> None:  # ty:ignore[invalid-method-override]
+    ) -> None:  # ty:ignore[incompatible-method-override]
         """Invoke the target.
 
         Args:
@@ -665,29 +697,10 @@ class Target(BaseSingerReader, abc.ABC):
         Args:
             config_jsonschema: [description]
         """
-
-        def _merge_missing(source_jsonschema: dict, target_jsonschema: dict) -> None:
-            # Append any missing properties in the target with those from source.
-            for k, v in source_jsonschema["properties"].items():
-                if k not in target_jsonschema["properties"]:
-                    target_jsonschema["properties"][k] = v
-
-        _merge_missing(ADD_RECORD_METADATA_CONFIG, config_jsonschema)
-        _merge_missing(TARGET_LOAD_METHOD_CONFIG, config_jsonschema)
-        _merge_missing(TARGET_BATCH_SIZE_ROWS_CONFIG, config_jsonschema)
-
-        capabilities = cls.capabilities
-
-        if PluginCapabilities.ACTIVATE_VERSION in capabilities:
-            _merge_missing(ACTIVATE_VERSION_CONFIG, config_jsonschema)
-
-        if PluginCapabilities.BATCH in capabilities:
-            _merge_missing(BATCH_CONFIG, config_jsonschema)
-
-        if TargetCapabilities.VALIDATE_RECORDS in capabilities:
-            _merge_missing(TARGET_VALIDATE_RECORDS_CONFIG, config_jsonschema)
-
-        super().append_builtin_config(config_jsonschema)
+        merge_missing_config_jsonschema(
+            target_config_for_capabilities(cls.capabilities),
+            config_jsonschema,
+        )
 
 
 def __getattr__(name: str) -> t.Any:  # noqa: ANN401

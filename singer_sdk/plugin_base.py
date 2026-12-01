@@ -2,6 +2,28 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = {
+    "copy",
+    "importlib",
+    "jsonschema",
+    "logging",
+    "pathlib",
+    "signal",
+    "singer_sdk",
+    "singer_sdk._logging",
+    "singer_sdk.configuration._dict_config",
+    "singer_sdk.exceptions",
+    "singer_sdk.helpers._compat",
+    "singer_sdk.helpers._packaging",
+    "singer_sdk.helpers._util",
+    "singer_sdk.helpers.types",
+    "singer_sdk.mapper",
+    "singer_sdk.singerlib.encoding.base",
+    "threading",
+    "types",
+    "warnings",
+}
+
 import abc
 import copy
 import dataclasses
@@ -20,7 +42,7 @@ from types import MappingProxyType
 import click
 
 from singer_sdk import about, metrics
-from singer_sdk._logging import _setup_console_logging
+from singer_sdk._logging import _setup_console_logging, _setup_warning_logging
 from singer_sdk.cli import plugin_cli
 from singer_sdk.configuration._dict_config import (
     merge_missing_config_jsonschema,
@@ -32,9 +54,8 @@ from singer_sdk.helpers._compat import SingerSDKDeprecationWarning, warn_python_
 from singer_sdk.helpers._packaging import SDK_PACKAGE_NAME, get_package_version
 from singer_sdk.helpers._util import read_json_file
 from singer_sdk.helpers.capabilities import (
-    FLATTENING_CONFIG,
-    STREAM_MAPS_CONFIG,
     PluginCapabilities,
+    config_for_capabilities,
 )
 from singer_sdk.io_base import SingerMessageType, SingerReader, SingerWriter
 from singer_sdk.mapper import PluginMapper
@@ -142,7 +163,7 @@ class SingerCommand(click.Command):
         Returns:
             The result of the command invocation.
         """
-        logging.captureWarnings(capture=True)
+        restore_warnings = _setup_warning_logging()
         warnings.filterwarnings("once", category=DeprecationWarning)
         sys.excepthook = self.excepthook
         try:
@@ -155,6 +176,8 @@ class SingerCommand(click.Command):
                 extra={"schema": exc.schema},
             )
             ctx.exit(1)
+        finally:
+            restore_warnings()
 
 
 def _format_validation_error(error: ValidationError) -> str:
@@ -188,7 +211,7 @@ def _plugin_log_level(*, plugin_name: str) -> str:
     return level.upper() if level is not None else DEFAULT_LOG_LEVEL
 
 
-class PluginBase(abc.ABC):
+class PluginBase(abc.ABC):  # noqa: PLR0904
     """Abstract base class for taps."""
 
     #: The executable name of the tap or target plugin. e.g. tap-foo
@@ -220,6 +243,18 @@ class PluginBase(abc.ABC):
             Plugin logger.
         """
         return logging.getLogger(cls.name)
+
+    @classproperty
+    def namespace(cls) -> str:  # noqa: N805
+        """The plugin namespace, such as ``tap_foo``.
+
+        Defaults to the plugin name, with ``_`` in place of ``-``. Override it to
+        match a different plugin namespace in Meltano.
+
+        Returns:
+            The plugin namespace.
+        """
+        return cls.name.replace("-", "_")
 
     # Constructor
 
@@ -572,12 +607,10 @@ class PluginBase(abc.ABC):
         Args:
             config_jsonschema: [description]
         """
-        capabilities = cls.capabilities
-        if PluginCapabilities.STREAM_MAPS in capabilities:
-            merge_missing_config_jsonschema(STREAM_MAPS_CONFIG, config_jsonschema)
-
-        if PluginCapabilities.FLATTENING in capabilities:
-            merge_missing_config_jsonschema(FLATTENING_CONFIG, config_jsonschema)
+        merge_missing_config_jsonschema(
+            config_for_capabilities(cls.capabilities),
+            config_jsonschema,
+        )
 
     @classmethod
     def print_about(

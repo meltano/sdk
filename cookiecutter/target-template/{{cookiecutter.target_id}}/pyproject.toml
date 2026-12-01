@@ -36,9 +36,9 @@ license-files = [ "LICENSE" ]
 requires-python = ">=3.10"
 dependencies = [
     {%- if cookiecutter.faker_extra %}
-    "singer-sdk[faker]~=0.54.7",
+    "singer-sdk[faker]~=0.54.9",
     {%- else %}
-    "singer-sdk~=0.54.7",
+    "singer-sdk~=0.54.9",
     {%- endif %}
     {%- if cookiecutter.serialization_method == "SQL" %}
     "sqlalchemy~=2.0",
@@ -108,6 +108,7 @@ addopts = [
 ]
 filterwarnings = [
     "error",
+    "once:Python 3.* its end of life:FutureWarning",
 ]
 log_level = "INFO"
 minversion = "9"
