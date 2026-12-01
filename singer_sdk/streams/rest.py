@@ -23,6 +23,7 @@ __lazy_modules__ = {
     "singer_sdk.singerlib",
     "singer_sdk.tap_base",
     "urllib.parse",
+    "urllib3.exceptions",
     "urllib3.util.retry",
     "warnings",
 }
@@ -42,6 +43,7 @@ from warnings import warn
 import backoff
 import requests
 import requests.exceptions
+from urllib3.exceptions import InvalidHeader
 from urllib3.util.retry import Retry
 
 from singer_sdk import metrics
@@ -866,7 +868,7 @@ class _HTTPStream(Stream, abc.ABC, t.Generic[_TToken]):  # noqa: PLR0904
 
         When a :class:`~singer_sdk.exceptions.RetriableAPIError` carries a response,
         the wait comes from
-        :meth:`~singer_sdk.RESTStream.get_wait_time_from_response`, which by default
+        :meth:`~singer_sdk.RESTStream.backoff_wait_from_response`, which by default
         reads the ``Retry-After`` header. Otherwise, and for errors without a
         response such as connection resets and timeouts, the wait comes from
         exponential backoff (:func:`backoff.expo`).
@@ -889,14 +891,14 @@ class _HTTPStream(Stream, abc.ABC, t.Generic[_TToken]):  # noqa: PLR0904
             if (
                 isinstance(exception, RetriableAPIError)
                 and exception.response is not None
-                and (wait := self.get_wait_time_from_response(exception.response))
+                and (wait := self.backoff_wait_from_response(exception.response))
                 is not None
             ):
                 exception = yield wait
             else:
                 exception = yield next(exponential)
 
-    def get_wait_time_from_response(  # noqa: PLR6301
+    def backoff_wait_from_response(
         self,
         response: requests.Response,
     ) -> float | None:
@@ -905,12 +907,13 @@ class _HTTPStream(Stream, abc.ABC, t.Generic[_TToken]):  # noqa: PLR0904
         By default this reads the ``Retry-After`` header (:rfc:`9110#section-10.2.3`),
         either a number of seconds or an HTTP date, with
         :meth:`urllib3.util.Retry.parse_retry_after`. A date in the past is a wait
-        of 0 seconds, and an invalid value raises
-        :class:`urllib3.exceptions.InvalidHeader`.
+        of 0 seconds.
 
-        Returns ``None`` when the response has no ``Retry-After`` header, in which
-        case :meth:`~singer_sdk.RESTStream.backoff_wait_generator` falls back to
-        exponential backoff.
+        Returns ``None`` when the response has no ``Retry-After`` header, or when its
+        value cannot be read, in which case
+        :meth:`~singer_sdk.RESTStream.backoff_wait_generator` falls back to
+        exponential backoff. A value that cannot be read, such as ``2.0``, also logs
+        a warning. To read such a value, override this method.
 
         Other rate-limit headers, such as ``X-RateLimit-Reset``, have no common
         format, so they are not read by default. Override this method to read them
@@ -926,7 +929,16 @@ class _HTTPStream(Stream, abc.ABC, t.Generic[_TToken]):  # noqa: PLR0904
         .. versionadded:: 0.55.0
         """
         retry_after = response.headers.get("Retry-After")
-        return Retry().parse_retry_after(retry_after) if retry_after else None
+        if not retry_after:
+            return None
+        try:
+            return Retry().parse_retry_after(retry_after)
+        except InvalidHeader:
+            self.logger.warning(
+                "Ignoring an invalid Retry-After header: %s",
+                retry_after,
+            )
+        return None
 
     def backoff_max_tries(self) -> int:  # noqa: PLR6301
         """The number of attempts before giving up when retrying requests.

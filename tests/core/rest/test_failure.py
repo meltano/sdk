@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import typing as t
 from contextlib import nullcontext
@@ -8,7 +9,6 @@ from contextlib import nullcontext
 import backoff._sync
 import pytest
 import requests
-from urllib3.exceptions import InvalidHeader
 
 from singer_sdk.exceptions import FatalAPIError, RetriableAPIError
 from singer_sdk.streams.rest import RESTStream
@@ -268,7 +268,7 @@ def test_rate_limiting_status_override(
         "no-headers",
     ],
 )
-def test_get_wait_time_from_response(
+def test_backoff_wait_from_response(
     basic_rest_stream: RESTStream,
     headers: dict[str, str],
     expected: float | None,
@@ -277,16 +277,24 @@ def test_get_wait_time_from_response(
     response.status_code = 429
     response.headers.update(headers)
 
-    assert basic_rest_stream.get_wait_time_from_response(response) == expected
+    assert basic_rest_stream.backoff_wait_from_response(response) == expected
 
 
-def test_get_wait_time_from_response_invalid(basic_rest_stream: RESTStream):
+@pytest.mark.parametrize("value", ["soon", "2.0"], ids=["text", "decimal"])
+def test_backoff_wait_from_response_invalid(
+    basic_rest_stream: RESTStream,
+    caplog: pytest.LogCaptureFixture,
+    value: str,
+):
+    """An invalid ``Retry-After`` value logs a warning and uses the default."""
     response = requests.Response()
     response.status_code = 429
-    response.headers.update({"Retry-After": "soon"})
+    response.headers.update({"Retry-After": value})
 
-    with pytest.raises(InvalidHeader, match="Invalid Retry-After header: soon"):
-        basic_rest_stream.get_wait_time_from_response(response)
+    with caplog.at_level(logging.WARNING):
+        assert basic_rest_stream.backoff_wait_from_response(response) is None
+
+    assert f"Ignoring an invalid Retry-After header: {value}" in caplog.text
 
 
 def _retriable(headers: dict[str, str] | None) -> RetriableAPIError:
@@ -347,17 +355,55 @@ def test_invalid_retry_after_through_request_decorator(
     rate_limited_stream: RESTStream,
     requests_mock: requests_mock.Mocker,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ):
-    """An invalid ``Retry-After`` value stops the retries with ``InvalidHeader``."""
+    """An invalid ``Retry-After`` value retries with exponential backoff."""
     sleeps: list[float] = []
     monkeypatch.setattr(backoff._sync.time, "sleep", sleeps.append)
     requests_mock.get(
         "https://ratelimited.test/dummy",
-        status_code=429,
-        headers={"Retry-After": "soon"},
+        [
+            {"status_code": 429, "headers": {"Retry-After": "2.0"}},
+            {"status_code": 200, "json": [{"id": 1}]},
+        ],
     )
 
-    with pytest.raises(InvalidHeader, match="Invalid Retry-After header: soon"):
+    with caplog.at_level(logging.WARNING):
+        records = list(rate_limited_stream.get_records(None))
+
+    assert records == [{"id": 1}]
+    assert requests_mock.call_count == 2
+    assert "Ignoring an invalid Retry-After header: 2.0" in caplog.text
+    # The first exponential wait is 2 seconds, plus up to 1 second of jitter.
+    assert len(sleeps) == 1
+    assert 2 <= sleeps[0] < 3
+
+
+def test_raising_backoff_wait_override_stops_the_sync(
+    rate_limited_stream: RESTStream,
+    requests_mock: requests_mock.Mocker,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """An override of the hook that raises is not hidden by the fallback."""
+    sleeps: list[float] = []
+    monkeypatch.setattr(backoff._sync.time, "sleep", sleeps.append)
+
+    def broken_override(response: requests.Response) -> float | None:  # noqa: ARG001
+        msg = "broken override"
+        raise ValueError(msg)
+
+    monkeypatch.setattr(
+        rate_limited_stream,
+        "backoff_wait_from_response",
+        broken_override,
+    )
+    requests_mock.get(
+        "https://ratelimited.test/dummy",
+        status_code=429,
+        headers={"Retry-After": "30"},
+    )
+
+    with pytest.raises(ValueError, match="broken override"):
         list(rate_limited_stream.get_records(None))
 
     assert requests_mock.call_count == 1

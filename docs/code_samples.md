@@ -370,7 +370,7 @@ class CustomResponseValidationStream(RESTStream):
 Custom backoff and retry behaviour can be added by overriding the methods:
 
 - [`backoff_wait_generator`](singer_sdk.RESTStream.backoff_wait_generator)
-- [`get_wait_time_from_response`](singer_sdk.RESTStream.get_wait_time_from_response)
+- [`backoff_wait_from_response`](singer_sdk.RESTStream.backoff_wait_from_response)
 - [`backoff_max_tries`](singer_sdk.RESTStream.backoff_max_tries)
 - [`backoff_handler`](singer_sdk.RESTStream.backoff_handler)
 - [`backoff_jitter`](singer_sdk.RESTStream.backoff_jitter)
@@ -383,18 +383,19 @@ def backoff_wait_generator() -> Callable[..., Generator[float, Any, None]]:
 ```
 
 By default, when a {py:class}`~singer_sdk.exceptions.RetriableAPIError` carries a response with a `Retry-After` header, the stream waits for the time that header gives.
+A `Retry-After` value that is neither a whole number of seconds nor an HTTP date, such as `2.0`, logs a warning and uses exponential backoff.
 Other rate-limit headers have no common format, so they are not read by default.
-To read one, override [`get_wait_time_from_response`](singer_sdk.RESTStream.get_wait_time_from_response) and return the seconds to wait, or `None` to use exponential backoff.
+To read one, override [`backoff_wait_from_response`](singer_sdk.RESTStream.backoff_wait_from_response) and return the seconds to wait, or `None` to use exponential backoff.
 For example, for an API that sends `X-RateLimit-Reset` as a Unix timestamp:
 
 ```python
 import time
 
 
-def get_wait_time_from_response(self, response: requests.Response) -> float | None:
+def backoff_wait_from_response(self, response: requests.Response) -> float | None:
     reset = response.headers.get("X-RateLimit-Reset")
     if reset is None:
-        return super().get_wait_time_from_response(response)
+        return super().backoff_wait_from_response(response)
     return max(0.0, float(reset) - time.time())
 ```
 
