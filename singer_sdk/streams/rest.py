@@ -23,6 +23,7 @@ __lazy_modules__ = {
     "singer_sdk.singerlib",
     "singer_sdk.tap_base",
     "urllib.parse",
+    "urllib3.util.retry",
     "warnings",
 }
 
