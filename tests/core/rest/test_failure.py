@@ -6,7 +6,6 @@ import sys
 import typing as t
 from contextlib import nullcontext
 
-import backoff._sync
 import pytest
 import requests
 
@@ -58,6 +57,16 @@ class RateLimitedStream(RESTStream):
     name = "ratelimited"
     schema: t.ClassVar[dict] = {"type": "object", "properties": {}}
     path = "/dummy"
+
+    def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
+        """Record the wait before each retry, and retry without sleep."""
+        super().__init__(*args, **kwargs)
+        self.waits: list[float] = []
+
+    @override
+    def backoff_jitter(self, value):
+        self.waits.append(value)
+        return 0
 
 
 @pytest.fixture
@@ -326,13 +335,10 @@ def test_backoff_wait_generator_respects_retry_after_and_falls_back(
 
 
 def test_retry_after_zero_through_request_decorator(
-    rate_limited_stream: RESTStream,
+    rate_limited_stream: RateLimitedStream,
     requests_mock: requests_mock.Mocker,
-    monkeypatch: pytest.MonkeyPatch,
 ):
     """A 429 with ``Retry-After: 0`` retries before the first exponential wait."""
-    sleeps: list[float] = []
-    monkeypatch.setattr(backoff._sync.time, "sleep", sleeps.append)
     requests_mock.get(
         "https://ratelimited.test/dummy",
         [
@@ -345,21 +351,15 @@ def test_retry_after_zero_through_request_decorator(
 
     assert records == [{"id": 1}]
     assert requests_mock.call_count == 2
-    # The default jitter adds up to 1 second, which stays below the first
-    # exponential wait of 2 seconds.
-    assert len(sleeps) == 1
-    assert 0 <= sleeps[0] < 1
+    assert rate_limited_stream.waits == [0]
 
 
 def test_invalid_retry_after_through_request_decorator(
-    rate_limited_stream: RESTStream,
+    rate_limited_stream: RateLimitedStream,
     requests_mock: requests_mock.Mocker,
-    monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ):
     """An invalid ``Retry-After`` value retries with exponential backoff."""
-    sleeps: list[float] = []
-    monkeypatch.setattr(backoff._sync.time, "sleep", sleeps.append)
     requests_mock.get(
         "https://ratelimited.test/dummy",
         [
@@ -374,29 +374,22 @@ def test_invalid_retry_after_through_request_decorator(
     assert records == [{"id": 1}]
     assert requests_mock.call_count == 2
     assert "Ignoring an invalid Retry-After header: 2.0" in caplog.text
-    # The first exponential wait is 2 seconds, plus up to 1 second of jitter.
-    assert len(sleeps) == 1
-    assert 2 <= sleeps[0] < 3
+    assert rate_limited_stream.waits == [2]
 
 
 def test_raising_backoff_wait_override_stops_the_sync(
-    rate_limited_stream: RESTStream,
+    rest_tap,
     requests_mock: requests_mock.Mocker,
-    monkeypatch: pytest.MonkeyPatch,
 ):
     """An override of the hook that raises is not hidden by the fallback."""
-    sleeps: list[float] = []
-    monkeypatch.setattr(backoff._sync.time, "sleep", sleeps.append)
 
-    def broken_override(response: requests.Response) -> float | None:  # noqa: ARG001
-        msg = "broken override"
-        raise ValueError(msg)
+    class BrokenOverrideStream(RateLimitedStream):
+        @override
+        def backoff_wait_from_response(self, response):
+            msg = "broken override"
+            raise ValueError(msg)
 
-    monkeypatch.setattr(
-        rate_limited_stream,
-        "backoff_wait_from_response",
-        broken_override,
-    )
+    stream = BrokenOverrideStream(rest_tap)
     requests_mock.get(
         "https://ratelimited.test/dummy",
         status_code=429,
@@ -404,7 +397,7 @@ def test_raising_backoff_wait_override_stops_the_sync(
     )
 
     with pytest.raises(ValueError, match="broken override"):
-        list(rate_limited_stream.get_records(None))
+        list(stream.get_records(None))
 
     assert requests_mock.call_count == 1
-    assert sleeps == []
+    assert stream.waits == []
