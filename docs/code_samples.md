@@ -400,7 +400,7 @@ def backoff_wait_from_response(self, response: requests.Response) -> float | Non
 ```
 
 **Note**: By default jitter makes the stream wait up to a second longer than the value returned.
-To disable jitter override [`backoff_jitter`](singer_sdk.RESTStream.backoff_jitter).
+To disable jitter, override [`backoff_jitter`](singer_sdk.RESTStream.backoff_jitter).
 
 ## Additional Resources
 
