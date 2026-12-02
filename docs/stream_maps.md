@@ -877,6 +877,58 @@ emitting those parent records that qualify the filter expression.
 
 **Note:** aliasing a stream with the `__alias__` operation does not impact child stream selection logic.
 
+## Writing a custom inline mapper
+
+Subclass `InlineMapper` when a transformation needs Python code instead of a
+`stream_maps` expression. If you change the fields in a record, emit a schema
+that describes the new fields too. This mapper adds an uppercase copy of a
+string `label`, leaves the original field and keys intact, and forwards state
+and version messages unchanged:
+
+```python
+from singer_sdk import InlineMapper
+from singer_sdk.singerlib import (
+    ActivateVersionMessage,
+    RecordMessage,
+    Schema,
+    SchemaMessage,
+    StateMessage,
+)
+
+
+class UppercaseMapper(InlineMapper):
+    name = "mapper-uppercase"
+
+    def map_schema_message(self, message):
+        schema = message["schema"]
+        properties = {**schema["properties"], "label_upper": {"type": "string"}}
+        yield SchemaMessage(
+            stream=message["stream"],
+            schema=Schema.from_dict({**schema, "properties": properties}),
+            key_properties=message.get("key_properties"),
+            bookmark_properties=message.get("bookmark_properties"),
+        )
+
+    def map_record_message(self, message):
+        record = message["record"]
+        updated = {**record, "label_upper": record["label"].upper()}
+        yield RecordMessage.from_dict({**message, "record": updated})
+
+    def map_state_message(self, message):
+        yield StateMessage.from_dict(dict(message))
+
+    def map_activate_version_message(self, message):
+        yield ActivateVersionMessage.from_dict(dict(message))
+
+
+if __name__ == "__main__":
+    UppercaseMapper.cli()
+```
+
+The mapper reads Singer messages from standard input and writes the mapped
+messages to standard output. This example assumes the input records have a
+non-null string `label` and do not already define `label_upper`.
+
 ## Known Limitations
 
 _The below functionality may be expanded or improved in the future. Please send us an
