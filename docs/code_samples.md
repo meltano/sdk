@@ -382,7 +382,7 @@ def backoff_wait_generator() -> Callable[..., Generator[float, Any, None]]:
     return backoff.constant(interval=10)
 ```
 
-By default, when a {py:class}`~singer_sdk.exceptions.RetriableAPIError` carries a response with a `Retry-After` header, the stream waits for the time that header gives.
+By default, when a [`RetriableAPIError`](RetriableAPIError) carries a response with a `Retry-After` header, the stream waits for the time that header gives.
 A `Retry-After` value that is neither a whole number of seconds nor an HTTP date, such as `2.0`, logs a warning and uses exponential backoff.
 Other rate-limit headers have no common format, so they are not read by default.
 To read one, override [`backoff_wait_from_response`](singer_sdk.RESTStream.backoff_wait_from_response) and return the seconds to wait, or `None` to use exponential backoff.
