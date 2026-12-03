@@ -382,8 +382,8 @@ def backoff_wait_generator() -> Callable[..., Generator[float, Any, None]]:
     return backoff.constant(interval=10)
 ```
 
-By default, when a [`RetriableAPIError`](RetriableAPIError) carries a response with a [`Retry-After` header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Retry-After), the stream waits for the time that header gives.
-A `Retry-After` value that does not adhere to [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#field.retry-after), such as `2.0` (i.e. not a delay in seconds or HTTP date), logs a warning and uses exponential backoff.
+By default, when a [`RetriableAPIError`](RetriableAPIError) carries a response with a `Retry-After` header, the stream waits for the time that header gives.
+A `Retry-After` value that does not adhere to [RFC 9110 Section 10.2.3](https://datatracker.ietf.org/doc/html/rfc9110.html#section-10.2.3), such as `2.0` (i.e. not a delay in seconds or HTTP date), logs a warning and uses exponential backoff.
 Other rate-limit headers have no common format, so they are not read by default.
 To read one, override [`backoff_wait_from_response`](singer_sdk.RESTStream.backoff_wait_from_response) and return the seconds to wait, or `None` to use exponential backoff.
 For example, for an API that sends `X-RateLimit-Reset` as a Unix timestamp:
