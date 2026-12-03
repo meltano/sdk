@@ -370,6 +370,7 @@ class CustomResponseValidationStream(RESTStream):
 Custom backoff and retry behaviour can be added by overriding the methods:
 
 - [`backoff_wait_generator`](singer_sdk.RESTStream.backoff_wait_generator)
+- [`backoff_wait_from_response`](singer_sdk.RESTStream.backoff_wait_from_response)
 - [`backoff_max_tries`](singer_sdk.RESTStream.backoff_max_tries)
 - [`backoff_handler`](singer_sdk.RESTStream.backoff_handler)
 - [`backoff_jitter`](singer_sdk.RESTStream.backoff_jitter)
@@ -381,21 +382,25 @@ def backoff_wait_generator() -> Callable[..., Generator[float, Any, None]]:
     return backoff.constant(interval=10)
 ```
 
-To utilise a response header as a wait value you can use [`backoff_runtime`](singer_sdk.RESTStream.backoff_runtime), and pass a method that returns a wait value:
+By default, when a [`RetriableAPIError`](RetriableAPIError) carries a response with a `Retry-After` header, the stream waits for the time that header gives.
+A `Retry-After` value that does not adhere to [RFC 9110 Section 10.2.3](https://datatracker.ietf.org/doc/html/rfc9110.html#section-10.2.3), such as `2.0` (i.e. not a delay in seconds or HTTP date), logs a warning and uses exponential backoff.
+Other rate-limit headers have no common format, so they are not read by default.
+To read one, override [`backoff_wait_from_response`](singer_sdk.RESTStream.backoff_wait_from_response) and return the seconds to wait, or `None` to use exponential backoff.
+For example, for an API that sends `X-RateLimit-Reset` as a Unix timestamp:
 
-**Note**: By default jitter makes this function wait a bit longer than the value provided.
-To disable jitter override [`backoff_jitter`](singer_sdk.RESTStream.backoff_jitter).
-In sdk versions \<=0.21.0 the default jitter function will make the function below not work as you would expect without disabling jitter,
-([here](https://github.com/meltano/sdk/issues/1477) for more information) to disable jitter override the `request_decorator` and pass `jitter=None` to the `backoff.on_exception` function.
+```python
+import time
 
+
+def backoff_wait_from_response(self, response: requests.Response) -> float | None:
+    reset = response.headers.get("X-RateLimit-Reset")
+    if reset is None:
+        return super().backoff_wait_from_response(response)
+    return max(0.0, float(reset) - time.time())
 ```
-def backoff_wait_generator() -> Callable[..., Generator[int, Any, None]]:
-    def _backoff_from_headers(retriable_api_error):
-        response_headers = retriable_api_error.response.headers
-        return int(response_headers.get("Retry-After", 0))
 
-    return self.backoff_runtime(value=_backoff_from_headers)
-```
+**Note**: By default jitter makes the stream wait up to a second longer than the value returned.
+To disable jitter, override [`backoff_jitter`](singer_sdk.RESTStream.backoff_jitter).
 
 ## Additional Resources
 
