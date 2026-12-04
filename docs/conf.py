@@ -19,8 +19,14 @@ import inspect
 import os
 import pkgutil
 import sys
+import typing as t
 from datetime import datetime
 from pathlib import Path
+
+from docutils import nodes
+
+if t.TYPE_CHECKING:
+    from sphinx.application import Sphinx
 
 sys.path.insert(0, str(Path("..").resolve()))
 
@@ -235,3 +241,13 @@ def linkcode_resolve(domain: str, info: dict) -> str | None:
     )
     end = start + len(lines) - 1
     return f"https://github.com/meltano/sdk/blob/{ref}/{path}#L{start}-L{end}"
+
+
+def _open_source_links_in_new_tab(_app: Sphinx, doctree: nodes.document) -> None:
+    for node in doctree.findall(nodes.inline):
+        if "viewcode-link" in node["classes"]:
+            node.parent["target"] = "_blank"
+
+
+def setup(app: Sphinx) -> None:
+    app.connect("doctree-read", _open_source_links_in_new_tab)
