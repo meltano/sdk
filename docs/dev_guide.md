@@ -175,6 +175,25 @@ Some APIs instead return the records as values inside an object where each key i
   ]
   ```
 
+### Example: Read products with offset pagination
+
+The [DummyJSON tap](https://github.com/meltano/sdk/tree/main/packages/meltano-tap-dummyjson)
+shows how these pieces fit together for one REST endpoint:
+
+1. `TapDummyJSON.discover_streams()` returns a `Products` stream. The stream's
+   path is `/products`, and its record selector is `$.products[*]`, so the
+   stream reads the objects in the response's `products` array.
+2. The stream creates an [offset paginator](./guides/pagination-classes.md#example-offset-pagination)
+   with a starting value of `0` and a page size of `25`.
+3. For each page, the client sets `skip` to the paginator's token and `limit`
+   to the page size. The first two page requests therefore use
+   `skip=0&limit=25` and `skip=25&limit=25`, provided the first page returns
+   records.
+
+When adapting this pattern, check the offset and page size expected by your
+API, then run a sync against fixture responses to check that records from
+both pages are emitted once.
+
 ## Extra features
 
 The following [extra features](https://packaging.python.org/en/latest/specifications/dependency-specifiers/#extras) are available for the Singer SDK:
