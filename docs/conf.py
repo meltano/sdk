@@ -227,6 +227,11 @@ def linkcode_resolve(domain: str, info: dict) -> str | None:
         return None
 
     path = Path(source_file).relative_to(repo_root).as_posix()
-    ref = os.environ.get("READTHEDOCS_GIT_COMMIT_HASH", "main")
+    # A pull request build holds the pull request number in the identifier.
+    ref = (
+        os.environ["READTHEDOCS_GIT_COMMIT_HASH"]
+        if os.environ.get("READTHEDOCS_VERSION_TYPE") == "external"
+        else os.environ.get("READTHEDOCS_GIT_IDENTIFIER", "main")
+    )
     end = start + len(lines) - 1
     return f"https://github.com/meltano/sdk/blob/{ref}/{path}#L{start}-L{end}"
