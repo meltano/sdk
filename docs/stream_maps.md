@@ -883,14 +883,17 @@ Subclass `InlineMapper` when a transformation needs Python code instead of a
 `stream_maps` expression. If you change the fields in a record, emit a schema
 that describes the new fields too. This mapper adds an uppercase copy of a
 string `label`, leaves the original field and keys intact, and forwards state
-and version messages unchanged:
+and version messages unchanged. It passes the updated schema dictionary
+directly to `SchemaMessage` so other JSON Schema keywords are preserved.
+
+Use record mode for this example. If the tap emits [`BATCH` messages](batch.md),
+disable its batch configuration before piping its output to the mapper:
 
 ```python
 from singer_sdk import InlineMapper
 from singer_sdk.singerlib import (
     ActivateVersionMessage,
     RecordMessage,
-    Schema,
     SchemaMessage,
     StateMessage,
 )
@@ -901,10 +904,10 @@ class UppercaseMapper(InlineMapper):
 
     def map_schema_message(self, message):
         schema = message["schema"]
-        properties = {**schema["properties"], "label_upper": {"type": "string"}}
+        properties = {**schema.get("properties", {}), "label_upper": {"type": "string"}}
         yield SchemaMessage(
             stream=message["stream"],
-            schema=Schema.from_dict({**schema, "properties": properties}),
+            schema={**schema, "properties": properties},
             key_properties=message.get("key_properties"),
             bookmark_properties=message.get("bookmark_properties"),
         )
@@ -919,6 +922,10 @@ class UppercaseMapper(InlineMapper):
 
     def map_activate_version_message(self, message):
         yield ActivateVersionMessage.from_dict(dict(message))
+
+    def map_batch_message(self, message):
+        msg = "This mapper requires RECORD messages; disable batch mode in the tap."
+        raise NotImplementedError(msg)
 
 
 if __name__ == "__main__":
