@@ -15,6 +15,7 @@ from uuid import uuid4
 import pytest
 import sqlalchemy
 import sqlalchemy.exc
+from click.testing import CliRunner
 from tap_hostile import TapHostile
 from tap_sqlite import SQLiteTap
 from target_sqlite import SQLiteSink, SQLiteTarget
@@ -948,6 +949,37 @@ def test_sqlite_target_state(
         "b": {"bookmarks": {"users": {"id": 3}}},
     }
     assert all(row.updated_at for row in rows)
+
+
+def test_sqlite_target_read_state(tmp_path: Path):
+    """Test that the target prints the state that earlier runs wrote."""
+    db_path = tmp_path / "target.sqlite"
+    config = {"path_to_db": str(db_path), "state_namespace": "main"}
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(config))
+    dev_state = {"bookmarks": {"users": {"id": 1}}}
+    prod_state = {"bookmarks": {"users": {"id": 2}}}
+
+    def read_state(*pattern: str) -> dict:
+        result = CliRunner().invoke(
+            SQLiteTarget.cli,
+            ["--config", str(config_path), "--read-state", *pattern],
+        )
+        assert result.exit_code == 0, result.output
+        return json.loads(result.stdout)
+
+    assert read_state() == {}
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT name FROM sqlite_master").fetchall() == []
+
+    target = SQLiteTarget(config=config)
+    target.write_state("dev:users", dev_state)
+    target.write_state("prod:users", prod_state)
+
+    assert read_state("dev:users") == {"dev:users": dev_state}
+    assert read_state("dev:orders") == {}
+    assert read_state("*:users") == {"dev:users": dev_state, "prod:users": prod_state}
+    assert read_state() == {"dev:users": dev_state, "prod:users": prod_state}
 
 
 def _target_that_cannot_create_schemas(

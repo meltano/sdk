@@ -647,8 +647,9 @@ class PluginCapabilities(CapabilitiesEnum):
     STRUCTURED_LOGGING = "structured-logging"
 
     #: Store the state in the destination. A target writes the state after each
-    #: drain when the ``state_id`` setting is set. Requires an implementation of
-    #: :meth:`~singer_sdk.Target.write_state`, which
+    #: drain when the ``state_id`` setting is set. Requires implementations of
+    #: :meth:`~singer_sdk.Target.write_state` and
+    #: :meth:`~singer_sdk.Target.read_state`, which
     #: :class:`~singer_sdk.sql.SQLTarget` has. A tap declares
     #: :attr:`TapCapabilities.STATE`, which has the same value.
     STATE = "state"

@@ -574,6 +574,23 @@ class Target(BaseSingerReader, abc.ABC):
         with parallel_config(backend="threading", n_jobs=parallelism):
             Parallel()(delayed(_drain_sink)(sink=sink) for sink in sink_list)
 
+    def read_state(self, pattern: str) -> dict[str, dict]:  # noqa: ARG002, PLR6301
+        """Read the state from the destination.
+
+        The default implementation stores no state, so it returns no states.
+        Override it in a target that declares
+        :attr:`~singer_sdk.helpers.capabilities.PluginCapabilities.STATE`.
+
+        Args:
+            pattern: A glob pattern, such as ``dev:*``, that the state IDs must
+                match. A state ID with no wildcards matches only itself.
+
+        Returns:
+            The state that :meth:`write_state` last wrote for each matching state
+            ID, keyed by the state ID.
+        """
+        return {}
+
     def write_state(self, state_id: str, state: dict) -> None:
         """Write the state to the destination.
 
@@ -659,6 +676,33 @@ class Target(BaseSingerReader, abc.ABC):
         target.listen(file_input)
 
     @classmethod
+    def cb_read_state(
+        cls: type[Target],
+        ctx: click.Context,
+        param: click.Option,  # noqa: ARG003
+        value: str | None,
+    ) -> None:
+        """CLI callback to print the state in the destination.
+
+        Args:
+            ctx: Click context.
+            param: Click option.
+            value: The glob pattern of the state IDs to read.
+        """
+        if value is None:
+            return
+
+        config: _ConfigInput = ctx.params.get("config", _ConfigInput())
+        target = cls(
+            config=config.config,
+            parse_env_config=config.parse_env,
+            validate_config=True,
+            setup_mapper=False,
+        )
+        click.echo(serialize_json(target.read_state(value)))
+        ctx.exit()
+
+    @classmethod
     @override
     def get_singer_command(cls) -> click.Command:
         """Execute standard CLI handler for taps.
@@ -677,6 +721,22 @@ class Target(BaseSingerReader, abc.ABC):
                 ),
             ],
         )
+        if PluginCapabilities.STATE in cls.capabilities:
+            command.params.append(
+                click.Option(
+                    ["--read-state"],
+                    is_flag=False,
+                    flag_value="*",
+                    metavar="PATTERN",
+                    help=(
+                        "Print the state of each state ID that matches the glob "
+                        "PATTERN in the destination, as a JSON object. Without "
+                        "PATTERN, print the state of all state IDs."
+                    ),
+                    callback=cls.cb_read_state,
+                    expose_value=False,
+                ),
+            )
 
         return command
 
