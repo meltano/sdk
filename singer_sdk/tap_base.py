@@ -37,6 +37,7 @@ from singer_sdk.exceptions import (
     AbortedSyncFailedException,
     AbortedSyncPausedException,
     ConfigValidationError,
+    DiscoveryError,
 )
 from singer_sdk.helpers import _state
 from singer_sdk.helpers._compat import SingerSDKDeprecationWarning
@@ -190,12 +191,21 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
 
         Returns:
             A mapping of names to streams, using discovery or a provided catalog.
+
+        Raises:
+            DiscoveryError: If two discovered streams have the same name.
         """
         if self._streams is None:
             self._streams = {}
             input_catalog = self.input_catalog
 
-            for stream in self.load_streams():
+            try:
+                discovered_streams = self.load_streams()
+            except DiscoveryError:
+                self._streams = None
+                raise
+
+            for stream in discovered_streams:
                 if input_catalog is not None:
                     stream.apply_catalog(input_catalog)
                 self._streams[stream.name] = stream
@@ -410,13 +420,26 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
 
         Returns:
             A list of discovered streams, ordered by name.
+
+        Raises:
+            DiscoveryError: If two discovered streams have the same name.
         """
         # Build the parent-child dependency DAG
 
         # Index streams by type
         streams_by_type: dict[type[Stream], list[Stream]] = {}
+        stream_types_by_name: dict[str, type[Stream]] = {}
         for stream in self.discover_streams():
             stream_type = type(stream)
+            if stream.name in stream_types_by_name:
+                existing_type = stream_types_by_name[stream.name]
+                msg = (
+                    f"Duplicate stream name '{stream.name}' in discovered "
+                    f"streams: '{existing_type.__name__}' and "
+                    f"'{stream_type.__name__}'. Stream names must be unique."
+                )
+                raise DiscoveryError(msg)
+            stream_types_by_name[stream.name] = stream_type
             if stream_type not in streams_by_type:
                 streams_by_type[stream_type] = []
             streams_by_type[stream_type].append(stream)
