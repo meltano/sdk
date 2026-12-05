@@ -133,4 +133,6 @@ Read more about target support for `x-singer.decimal` in the [SQL tap guide](./s
 
 The `state_namespace` setting gives the schema of the table. It defaults to the plugin namespace, such as `target_postgres`, so that a stream named `state` does not load into the same table. The target creates the schema if it does not exist.
 
-For a different layout, override `write_state`.
+To print the stored state, run the target with `--read-state`. It prints a JSON object with the state of each state ID that matches an optional glob pattern, such as `--read-state 'dev:*'`. A state ID with no wildcards matches only itself.
+
+For a different layout, override `write_state` and `read_state`.

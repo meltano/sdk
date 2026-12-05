@@ -12,6 +12,7 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 import pytest
+from click.testing import CliRunner
 
 from singer_sdk.exceptions import (
     MissingKeyPropertiesError,
@@ -344,3 +345,23 @@ def test_target_writes_state_to_destination_after_drain(
         target.listen(io.StringIO("".join(f"{json.dumps(m)}\n" for m in messages)))
 
     assert target.destination_states == expected
+
+
+def test_target_reads_no_state_by_default():
+    assert TargetMock(config={}).read_state("*") == {}
+
+
+@pytest.mark.parametrize(
+    "target_class,has_option",
+    [
+        pytest.param(TargetMock, False, id="target"),
+        pytest.param(SQLTargetMock, True, id="sql-target"),
+    ],
+)
+def test_read_state_option_needs_state_capability(
+    target_class: type[TargetMock | SQLTargetMock],
+    has_option: bool,
+):
+    result = CliRunner().invoke(target_class.cli, ["--help"])
+
+    assert ("--read-state" in result.output) is has_option
