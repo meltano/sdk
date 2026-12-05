@@ -434,7 +434,7 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
             if stream.name in stream_types_by_name:
                 existing_type = stream_types_by_name[stream.name]
                 msg = (
-                    f"Duplicate stream name '{stream.name}' in discovered "
+                    f"Duplicate stream name {stream.name!r} in discovered "
                     f"streams: '{existing_type.__name__}' and "
                     f"'{stream_type.__name__}'. Stream names must be unique."
                 )

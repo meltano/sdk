@@ -896,3 +896,30 @@ def test_same_stream_class_instantiated_twice_error():
 
     with pytest.raises(DiscoveryError, match="Duplicate stream name 'child'"):
         _ = DuplicateInstanceTap().streams
+
+
+def test_duplicate_stream_name_error_escapes_control_characters():
+    """Escape control characters in a duplicate stream name in the error."""
+
+    class ControlCharacterStream(Parent):
+        """A stream with a newline and a terminal escape in its name."""
+
+        name = "parent\n\x1b[31m"
+
+    class DuplicateStreamTap(Tap):
+        """A tap that discovers the same stream twice."""
+
+        name = "my-tap-duplicate-control-character"
+
+        @override
+        def discover_streams(self):
+            """Discover streams."""
+            return [ControlCharacterStream(self), ControlCharacterStream(self)]
+
+    with pytest.raises(DiscoveryError) as exc_info:
+        DuplicateStreamTap()
+
+    message = str(exc_info.value)
+    assert r"Duplicate stream name 'parent\n\x1b[31m'" in message
+    assert "\n" not in message
+    assert "\x1b" not in message
