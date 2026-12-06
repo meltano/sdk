@@ -177,13 +177,14 @@ Some APIs instead return the records as values inside an object where each key i
 
 ### Example: Read products with offset pagination
 
-The [DummyJSON tap](https://github.com/meltano/sdk/tree/main/packages/meltano-tap-dummyjson)
+The {sdk_source}`DummyJSON tap <packages/meltano-tap-dummyjson>`
 shows how these pieces fit together for one REST endpoint:
 
 1. `TapDummyJSON.discover_streams()` returns a `Products` stream. The stream's
    path is `/products`, and its record selector is `$.products[*]`, so the
    stream reads the objects in the response's `products` array.
-1. The stream creates an [offset paginator](./guides/pagination-classes.md#example-offset-pagination)
+1. The stream creates an
+   [offset paginator](./guides/pagination-classes.md#example-offset-pagination)
    with a starting value of `0` and a page size of `25`.
 1. For each page, the client sets `skip` to the paginator's token and `limit`
    to the page size. The first two page requests therefore use
