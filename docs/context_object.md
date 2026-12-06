@@ -10,7 +10,9 @@ parent record, or `None` when there is no such context.
 | --- | --- |
 | A top-level stream without partitions | `None` |
 | A top-level stream with [partitions](partitioning.md) | One of the dictionaries returned by `partitions`, such as `{"region": "us"}` |
-| A [child stream](parent_streams.md) | A dictionary yielded by the parent's `generate_child_contexts`, such as `{"team_id": 42}` |
+| A [child stream](parent_streams.md) | A non-empty dictionary yielded by the parent's `generate_child_contexts`, such as `{"team_id": 42}` |
+
+If the parent yields an empty dictionary (`{}`), the child's `get_records` receives `None`.
 
 Use `if context is not None` before accessing keys on streams that can run without a
 partition. Pass the context as received to
