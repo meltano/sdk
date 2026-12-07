@@ -582,6 +582,19 @@ class Target(BaseSingerReader, abc.ABC):
         with parallel_config(backend="threading", n_jobs=parallelism):
             Parallel()(delayed(_drain_sink)(sink=sink) for sink in sink_list)
 
+    def read_state(self) -> dict[str, dict]:  # noqa: PLR6301
+        """Read the states from the destination.
+
+        The default implementation stores no state, so it returns no states.
+        Override it in a target that declares
+        :attr:`~singer_sdk.helpers.capabilities.PluginCapabilities.STATE`.
+
+        Returns:
+            The state that :meth:`write_state` last wrote for each state ID, keyed
+            by the state ID.
+        """
+        return {}
+
     def write_state(self, state_id: str, state: dict) -> None:
         """Write the state to the destination.
 
@@ -649,6 +662,7 @@ class Target(BaseSingerReader, abc.ABC):
         file_input: t.IO[str] | None = None,
         state_id: str | None = None,
         state_namespace: str | None = None,
+        read_state: bool = False,
         write_state: t.IO[str] | None = None,
     ) -> None:  # ty:ignore[incompatible-method-override]
         """Invoke the target.
@@ -661,9 +675,17 @@ class Target(BaseSingerReader, abc.ABC):
             file_input: Optional file to read input from.
             state_id: The ID of the state that a load writes to the destination.
             state_namespace: The namespace in the destination that holds the state.
+            read_state: Print the states from the destination instead of a load.
             write_state: A file that maps state IDs to the states to write to the
                 destination instead of a load.
+
+        Raises:
+            UsageError: If ``--read-state`` and ``--write-state`` are used together.
         """
+        if read_state and write_state is not None:
+            msg = "--read-state and --write-state cannot be used together."
+            raise click.UsageError(msg)
+
         super().invoke(about=about, about_format=about_format)
         cls.print_version(print_fn=cls.logger.info)
         config = config or _ConfigInput()
@@ -672,10 +694,14 @@ class Target(BaseSingerReader, abc.ABC):
             config=config.config,
             validate_config=True,
             parse_env_config=config.parse_env,
-            setup_mapper=write_state is None,
+            setup_mapper=not read_state and write_state is None,
             state_id=state_id,
             state_namespace=state_namespace,
         )
+        if read_state:
+            click.echo(serialize_json(target.read_state()))
+            return
+
         if write_state is None:
             target.listen(file_input)
             return
@@ -717,6 +743,14 @@ class Target(BaseSingerReader, abc.ABC):
                     help=(
                         "The namespace in the destination that holds the state, "
                         "such as a database schema."
+                    ),
+                ),
+                click.Option(
+                    ["--read-state"],
+                    is_flag=True,
+                    help=(
+                        "Print the stored states as a JSON object that maps each "
+                        "state ID to its state, then exit without a load."
                     ),
                 ),
                 click.Option(
