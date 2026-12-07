@@ -955,6 +955,34 @@ def test_sqlite_target_state(
     assert all(row.updated_at for row in rows)
 
 
+def test_sqlite_target_read_state(tmp_path: Path):
+    """Test that the target prints the states that an earlier run wrote."""
+    db_path = tmp_path / "target.sqlite"
+    config = {"path_to_db": str(db_path)}
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(config))
+    dev_state = {"bookmarks": {"users": {"id": 1}}}
+    prod_state = {"bookmarks": {"users": {"id": 2}}}
+
+    def read_state() -> dict:
+        result = CliRunner().invoke(
+            SQLiteTarget.cli,
+            ["--config", str(config_path), "--state-namespace", "main", "--read-state"],
+        )
+        assert result.exit_code == 0, result.output
+        return json.loads(result.stdout)
+
+    assert read_state() == {}
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT name FROM sqlite_master").fetchall() == []
+
+    target = SQLiteTarget(config=config, state_namespace="main")
+    target.write_state("dev:users", dev_state)
+    target.write_state("prod:users", prod_state)
+
+    assert read_state() == {"dev:users": dev_state, "prod:users": prod_state}
+
+
 def test_sqlite_target_write_state(tmp_path: Path):
     """Test that the target sets and deletes states from a state file."""
     db_path = tmp_path / "target.sqlite"

@@ -133,6 +133,8 @@ Read more about target support for `x-singer.decimal` in the [SQL tap guide](./s
 
 The `--state-namespace` option gives the schema of the table. It defaults to the plugin namespace, such as `target_postgres`, so that a stream named `state` does not load into the same table. The target creates the schema if it does not exist.
 
+To print the stored states, run the target with `--read-state`. It prints a JSON object that maps each state ID to its state, in the same format that `--write-state` reads. It prints `{}` when no state is stored.
+
 To set states without a load, run the target with `--write-state PATH`. The file is a JSON object that maps each state ID to its state, such as `{"dev:tap-x-to-target-y": {"bookmarks": {}}}`. An empty state, such as `{"dev:tap-x-to-target-y": {}}`, deletes the state of that state ID. A load skips an empty state, so only this mode deletes a state.
 
-For a different layout, override `write_state`.
+For a different layout, override `write_state` and `read_state`.
