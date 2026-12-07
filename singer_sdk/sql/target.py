@@ -30,7 +30,7 @@ from singer_sdk.helpers.capabilities import (
     _target_schema_config,
     target_config_for_capabilities,
 )
-from singer_sdk.singerlib.json import serialize_json
+from singer_sdk.singerlib.json import deserialize_json, serialize_json
 from singer_sdk.target_base import Target
 
 if sys.version_info >= (3, 12):
@@ -104,15 +104,19 @@ class SQLTarget(Target):
 
     @functools.cached_property
     def _state_table(self) -> sa.Table:
-        # Create the schema and the table on the first state write only, so that
-        # later drains in the same run skip the checks.
-        table = sa.Table(
+        return sa.Table(
             "state",
             sa.MetaData(schema=self._state_namespace),
             sa.Column("state_id", sa.String(255), primary_key=True),
             sa.Column("state", sa.Text, nullable=False),
             sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         )
+
+    @functools.cached_property
+    def _prepared_state_table(self) -> sa.Table:
+        # Create the schema and the table on the first state write only, so that
+        # later drains in the same run skip the checks.
+        table = self._state_table
         connector = self.target_connector
         try:
             connector.prepare_schema(self._state_namespace)
@@ -125,8 +129,18 @@ class SQLTarget(Target):
         return table
 
     @override
-    def write_state(self, state_id: str, state: dict) -> None:
+    def read_state(self) -> dict[str, dict]:
         table = self._state_table
+        connector = self.target_connector
+        if not connector.table_exists(table.fullname):
+            return {}
+        with connector._connect() as conn:  # noqa: SLF001
+            rows = conn.execute(sa.select(table.c.state_id, table.c.state)).all()
+        return {row_id: deserialize_json(state) for row_id, state in rows}
+
+    @override
+    def write_state(self, state_id: str, state: dict) -> None:
+        table = self._prepared_state_table
         with self.target_connector._connect() as conn, conn.begin():  # noqa: SLF001
             conn.execute(table.delete().where(table.c.state_id == state_id))
             if state:

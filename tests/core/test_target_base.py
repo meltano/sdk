@@ -355,6 +355,10 @@ def test_target_writes_state_to_destination_after_drain(
     assert target.destination_states == expected
 
 
+def test_target_reads_no_state_by_default():
+    assert TargetMock(config={}).read_state() == {}
+
+
 @pytest.mark.parametrize(
     "target_class,has_option",
     [
@@ -370,4 +374,14 @@ def test_state_options_need_state_capability(
 
     assert ("--state-id" in result.output) is has_option
     assert ("--state-namespace" in result.output) is has_option
+    assert ("--read-state" in result.output) is has_option
     assert ("--write-state" in result.output) is has_option
+
+
+def test_read_and_write_state_options_are_exclusive():
+    result = CliRunner().invoke(
+        SQLTargetMock.cli, ["--read-state", "--write-state", "-"]
+    )
+
+    assert result.exit_code == 2
+    assert "cannot be used together" in result.output
