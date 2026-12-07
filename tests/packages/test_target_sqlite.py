@@ -15,6 +15,7 @@ from uuid import uuid4
 import pytest
 import sqlalchemy
 import sqlalchemy.exc
+from click.testing import CliRunner
 from tap_hostile import TapHostile
 from tap_sqlite import SQLiteTap
 from target_sqlite import SQLiteSink, SQLiteTarget
@@ -898,17 +899,17 @@ class SQLiteTargetInMain(SQLiteTarget):
 
 
 @pytest.mark.parametrize(
-    "target_class,state_settings",
+    "target_class,state_namespace",
     [
-        pytest.param(SQLiteTarget, {"state_namespace": "main"}, id="setting"),
-        pytest.param(SQLiteTargetInMain, {}, id="plugin-namespace"),
+        pytest.param(SQLiteTarget, "main", id="option"),
+        pytest.param(SQLiteTargetInMain, None, id="plugin-namespace"),
     ],
 )
 def test_sqlite_target_state(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
     target_class: type[SQLiteTarget],
-    state_settings: dict,
+    state_namespace: str | None,
 ):
     """Test that the target writes the state for each state ID to the destination."""
     db_path = tmp_path / "target.sqlite"
@@ -924,9 +925,13 @@ def test_sqlite_target_state(
             {"type": "RECORD", "stream": "users", "record": {"id": bookmark}},
             {"type": "STATE", "value": {"bookmarks": {"users": {"id": bookmark}}}},
         ]
-        config = {"path_to_db": str(db_path), "state_id": state_id, **state_settings}
+        target = target_class(
+            config={"path_to_db": str(db_path)},
+            state_id=state_id,
+            state_namespace=state_namespace,
+        )
         target_sync_test(
-            target_class(config=config),
+            target,
             input=StringIO("".join(f"{json.dumps(m)}\n" for m in messages)),
         )
 
@@ -948,6 +953,37 @@ def test_sqlite_target_state(
         "b": {"bookmarks": {"users": {"id": 3}}},
     }
     assert all(row.updated_at for row in rows)
+
+
+def test_sqlite_target_write_state(tmp_path: Path):
+    """Test that the target sets and deletes states from a state file."""
+    db_path = tmp_path / "target.sqlite"
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({"path_to_db": str(db_path)}))
+    state = {"bookmarks": {"users": {"id": 1}}}
+
+    def write_state(states: dict) -> None:
+        state_path = tmp_path / "states.json"
+        state_path.write_text(json.dumps(states))
+        result = CliRunner().invoke(
+            SQLiteTarget.cli,
+            [
+                "--config",
+                str(config_path),
+                "--state-namespace",
+                "main",
+                "--write-state",
+                str(state_path),
+            ],
+        )
+        assert result.exit_code == 0, result.output
+
+    write_state({"dev:users": state, "prod:users": state})
+    write_state({"dev:users": {}})
+
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute("SELECT state_id, state FROM state").fetchall()
+    assert rows == [("prod:users", '{"bookmarks":{"users":{"id":1}}}')]
 
 
 def _target_that_cannot_create_schemas(
@@ -977,7 +1013,7 @@ def _target_that_cannot_create_schemas(
     class Target(SQLiteTarget):
         default_sink_class = Sink
 
-    return Target(config={"path_to_db": str(db_path), "state_namespace": "main"})
+    return Target(config={"path_to_db": str(db_path)}, state_namespace="main")
 
 
 def test_sqlite_target_state_schema_created_by_parallel_run(tmp_path: Path):

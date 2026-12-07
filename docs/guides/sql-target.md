@@ -129,8 +129,10 @@ Read more about target support for `x-singer.decimal` in the [SQL tap guide](./s
 
 ## Write state to the destination
 
-`SQLTarget` declares the `STATE` capability. When a user sets `state_id`, the target writes the latest state to a table named `state` after each drain. The table holds one row for each state ID, with the time of the last write in `updated_at`.
+`SQLTarget` declares the `STATE` capability. When it runs with `--state-id STATE_ID`, the target writes the latest state to a table named `state` after each drain. The table holds one row for each state ID, with the time of the last write in `updated_at`.
 
-The `state_namespace` setting gives the schema of the table. It defaults to the plugin namespace, such as `target_postgres`, so that a stream named `state` does not load into the same table. The target creates the schema if it does not exist.
+The `--state-namespace` option gives the schema of the table. It defaults to the plugin namespace, such as `target_postgres`, so that a stream named `state` does not load into the same table. The target creates the schema if it does not exist.
+
+To set states without a load, run the target with `--write-state PATH`. The file is a JSON object that maps each state ID to its state, such as `{"dev:tap-x-to-target-y": {"bookmarks": {}}}`. An empty state, such as `{"dev:tap-x-to-target-y": {}}`, deletes the state of that state ID. A load skips an empty state, so only this mode deletes a state.
 
 For a different layout, override `write_state`.
