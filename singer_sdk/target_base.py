@@ -43,7 +43,7 @@ from singer_sdk.helpers.capabilities import (
 )
 from singer_sdk.io_base import SingerReader
 from singer_sdk.plugin_base import BaseSingerReader, _ConfigInput
-from singer_sdk.singerlib.json import serialize_json
+from singer_sdk.singerlib.json import deserialize_json, serialize_json
 
 if sys.version_info >= (3, 12):
     from typing import override  # noqa: ICN003
@@ -586,14 +586,16 @@ class Target(BaseSingerReader, abc.ABC):
         """Write the state to the destination.
 
         When the target runs with ``--state-id``, it calls this method after all
-        sinks drain, and before it emits the state to stdout. The default
+        sinks drain, and before it emits the state to stdout. A load skips an empty
+        state. With ``--write-state``, it calls this method once for each state in
+        the file, and an empty state deletes the state of the ID. The default
         implementation does nothing. Override it in a target that declares
         :attr:`~singer_sdk.helpers.capabilities.PluginCapabilities.STATE`.
 
         Args:
-            state_id: The ID of the state, from ``--state-id``.
-            state: The latest state, which is safe to persist because all
-                records that it covers are drained.
+            state_id: The ID of the state.
+            state: The state to store. In a load, it is the latest state, which is
+                safe to persist because all records that it covers are drained.
         """
 
     def _write_state_message(self, state: dict) -> None:
@@ -647,6 +649,7 @@ class Target(BaseSingerReader, abc.ABC):
         file_input: t.IO[str] | None = None,
         state_id: str | None = None,
         state_namespace: str | None = None,
+        write_state: t.IO[str] | None = None,
     ) -> None:  # ty:ignore[incompatible-method-override]
         """Invoke the target.
 
@@ -658,6 +661,8 @@ class Target(BaseSingerReader, abc.ABC):
             file_input: Optional file to read input from.
             state_id: The ID of the state that a load writes to the destination.
             state_namespace: The namespace in the destination that holds the state.
+            write_state: A file that maps state IDs to the states to write to the
+                destination instead of a load.
         """
         super().invoke(about=about, about_format=about_format)
         cls.print_version(print_fn=cls.logger.info)
@@ -670,7 +675,12 @@ class Target(BaseSingerReader, abc.ABC):
         )
         target.state_id = state_id
         target.state_namespace = state_namespace
-        target.listen(file_input)
+        if write_state is None:
+            target.listen(file_input)
+            return
+
+        for written_state_id, state in deserialize_json(write_state.read()).items():
+            target.write_state(written_state_id, state)
 
     @classmethod
     @override
@@ -706,6 +716,15 @@ class Target(BaseSingerReader, abc.ABC):
                     help=(
                         "The namespace in the destination that holds the state, "
                         "such as a database schema."
+                    ),
+                ),
+                click.Option(
+                    ["--write-state"],
+                    type=click.File(),
+                    help=(
+                        "Write the states in this JSON file, which maps each "
+                        "state ID to its state, then exit without a load. An "
+                        "empty state deletes the state of its ID."
                     ),
                 ),
             ])
