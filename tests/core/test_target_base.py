@@ -300,18 +300,26 @@ def test_target_write_state():
 
 
 @pytest.mark.parametrize(
-    "state_id,expected",
+    "state_id,state,expected",
     [
         pytest.param(
             "dev:tap-users-to-target-mock",
+            {"bookmarks": {"users": {"id": 1}}},
             [("dev:tap-users-to-target-mock", {"bookmarks": {"users": {"id": 1}}}, 1)],
             id="state-id",
         ),
-        pytest.param(None, [], id="no-state-id"),
+        pytest.param(
+            "dev:tap-users-to-target-mock",
+            {},
+            [],
+            id="empty-state",
+        ),
+        pytest.param(None, {"bookmarks": {"users": {"id": 1}}}, [], id="no-state-id"),
     ],
 )
 def test_target_writes_state_to_destination_after_drain(
     state_id: str | None,
+    state: dict,
     expected: list[tuple[str, dict, int]],
 ):
     class StateTarget(TargetMock):
@@ -338,7 +346,7 @@ def test_target_writes_state_to_destination_after_drain(
             "key_properties": ["id"],
         },
         {"type": "RECORD", "stream": "users", "record": {"id": 1}},
-        {"type": "STATE", "value": {"bookmarks": {"users": {"id": 1}}}},
+        {"type": "STATE", "value": state},
     ]
     target = StateTarget(config={}, state_id=state_id)
     with redirect_stdout(io.StringIO()):
@@ -362,3 +370,4 @@ def test_state_options_need_state_capability(
 
     assert ("--state-id" in result.output) is has_option
     assert ("--state-namespace" in result.output) is has_option
+    assert ("--write-state" in result.output) is has_option
