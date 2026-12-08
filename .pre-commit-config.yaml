@@ -44,7 +44,7 @@ repos:
   - id: trailing-whitespace
 
 - repo: https://github.com/python-jsonschema/check-jsonschema
-  rev: 0.39.0
+  rev: 0.40.0
   hooks:
   - id: check-codecov
   - id: check-dependabot
@@ -54,7 +54,7 @@ repos:
   - id: check-readthedocs
 
 - repo: https://github.com/henryiii/flake8-lazy
-  rev: v0.10.1
+  rev: v1.0.0
   hooks:
   - id: flake8-lazy
     pass_filenames: false
@@ -77,7 +77,7 @@ repos:
     types_or: [python, markdown]
 
 - repo: https://github.com/astral-sh/uv-pre-commit
-  rev: 0.13.9
+  rev: 0.13.13
   hooks:
   - id: uv-audit
   - id: uv-lock
