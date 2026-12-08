@@ -667,9 +667,9 @@ class Target(BaseSingerReader, abc.ABC):
             config=config.config,
             validate_config=True,
             parse_env_config=config.parse_env,
-            state_id=state_id,
-            state_namespace=state_namespace,
         )
+        target.state_id = state_id
+        target.state_namespace = state_namespace
         target.listen(file_input)
 
     @classmethod

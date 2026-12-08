@@ -955,7 +955,30 @@ def test_sqlite_target_state(
     assert all(row.updated_at for row in rows)
 
 
-def test_sqlite_target_state_options(tmp_path: Path):
+class _TargetWithOwnInit(SQLiteTarget):
+    def __init__(
+        self,
+        config: dict | None = None,
+        *,
+        parse_env_config: bool = False,
+        validate_config: bool = True,
+    ) -> None:
+        super().__init__(
+            config=config,
+            parse_env_config=parse_env_config,
+            validate_config=validate_config,
+        )
+
+
+@pytest.mark.parametrize(
+    "target_class",
+    [SQLiteTarget, _TargetWithOwnInit],
+    ids=["sqlite", "own_init"],
+)
+def test_sqlite_target_state_options(
+    tmp_path: Path,
+    target_class: type[SQLiteTarget],
+):
     """Test that a load stores the state as the state of the ID from the CLI."""
     db_path = tmp_path / "target.sqlite"
     config_path = tmp_path / "config.json"
@@ -965,7 +988,7 @@ def test_sqlite_target_state_options(tmp_path: Path):
     input_path.write_text(json.dumps({"type": "STATE", "value": state}))
 
     result = CliRunner().invoke(
-        SQLiteTarget.cli,
+        target_class.cli,
         [
             "--config",
             str(config_path),
