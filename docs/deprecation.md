@@ -8,6 +8,7 @@ incompatible way, following their deprecation, as indicated in the
 
 - The `BasePageNumberPaginator` and `BaseOffsetPaginator` classes will be removed. Use the `PageNumberPaginator` and `OffsetPaginator` classes instead.
 - Yielding a single object (or scalar) matched by a JSONPath expression ending in `[*]`, such as `records_jsonpath = "$.data[*]"`, as one record will stop working. `jsonpath-ng` 1.11 no longer does this, and the SDK only preserves the old behavior with a `SingerSDKPendingDeprecationWarning`. Use a path that selects the object itself instead. See [JSONPath wildcards on a single object](./code_samples.md#jsonpath-wildcards-on-a-single-object).
+- Passing file paths to plugin constructors emits a deprecation warning. Pass `config` and `state` as dictionaries, and pass `catalog` as a dictionary or a `Catalog` object. Load the files before constructing the plugin. This does not affect CLI options such as `--config`, `--catalog`, and `--state`.
 
 ## v0.54
 
