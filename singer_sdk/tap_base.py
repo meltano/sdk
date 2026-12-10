@@ -191,21 +191,12 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
 
         Returns:
             A mapping of names to streams, using discovery or a provided catalog.
-
-        Raises:
-            DiscoveryError: If two discovered streams have the same name.
         """
         if self._streams is None:
             self._streams = {}
             input_catalog = self.input_catalog
 
-            try:
-                discovered_streams = self.load_streams()
-            except DiscoveryError:
-                self._streams = None
-                raise
-
-            for stream in discovered_streams:
+            for stream in self.load_streams():
                 if input_catalog is not None:
                     stream.apply_catalog(input_catalog)
                 self._streams[stream.name] = stream

@@ -850,37 +850,6 @@ def test_duplicate_top_level_stream_names_error():
         tap.sync_all()
 
 
-def test_duplicate_stream_names_error_on_sync_retry():
-    """Reject duplicate streams on every sync with an input catalog."""
-
-    class DuplicateParentTap(Tap):
-        """A tap that discovers the same top-level stream twice."""
-
-        name = "my-tap-duplicate-parent"
-
-        @override
-        def discover_streams(self):
-            """Discover streams."""
-            return [Parent(self), Parent(self)]
-
-    catalog = {
-        "streams": [
-            {
-                "tap_stream_id": "parent",
-                "stream": "parent",
-                "schema": Parent.schema,
-                "metadata": [{"breadcrumb": [], "metadata": {"selected": True}}],
-            },
-        ],
-    }
-    tap = DuplicateParentTap(catalog=catalog)
-    error = "Duplicate stream name 'parent'"
-    with pytest.raises(DiscoveryError, match=error):
-        tap.sync_all()
-    with pytest.raises(DiscoveryError, match=error):
-        tap.sync_all()
-
-
 def test_same_stream_class_instantiated_twice_error():
     """Test a DiscoveryError is raised when a stream class is added twice."""
 
