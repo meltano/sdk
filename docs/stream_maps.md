@@ -223,8 +223,13 @@ By default, all stream properties are made available via the property's given na
 instance, assuming a field called `customer_id` in the stream, you can write
 `customer_id.lower()` to apply Python's `lower()` function to all customer IDs.
 
-Note: In some cases, property names may collide with built-in functions or keywords. To
-handle these cases, use the `record` name as described below (or its shorthand `_`).
+Use `record` (or its shorthand `_`) to read properties whose names are reserved
+in expressions. A source property can also shadow a helper namespace such as
+`datetime` or `json`. For example, if a record contains a field named `datetime`,
+`datetime.date.fromisoformat(...)` looks for `date` on that field's value. If you
+need the helper, rename the conflicting field upstream or in a separate mapping
+step before evaluating the expression. Renaming it in the same stream map leaves
+it visible to other expressions in that map because they read the input record.
 
 These are all equivalent means of transforming the `customer_id` property of the current
 record:
