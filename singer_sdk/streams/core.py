@@ -1295,7 +1295,7 @@ class Stream(abc.ABC):  # noqa: PLR0904
             type(self).get_batches is not Stream.get_batches
             and self.replication_method != REPLICATION_FULL_TABLE
         ):
-            contexts = [context] if context is not None else self.partitions or [None]
+            contexts = (context,) if context is not None else self.partitions or (None,)
             for partition in contexts:
                 self._write_starting_replication_value(partition)
                 starting_states.append(self.get_context_state(partition))
