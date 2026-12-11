@@ -15,6 +15,7 @@ __lazy_modules__ = {
     "singer_sdk.helpers._catalog",
     "singer_sdk.helpers._compat",
     "singer_sdk.helpers._flattening",
+    "singer_sdk.helpers._state",
     "singer_sdk.helpers._typing",
     "singer_sdk.helpers._util",
     "singer_sdk.mapper",
