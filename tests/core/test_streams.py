@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import decimal
+import json
 import logging
 import sys
 import typing as t
@@ -887,8 +888,18 @@ def test_get_batch_config_with_encoding(stream: SimpleTestStream):
 
 
 @pytest.mark.parametrize("bookmark", [None, "2021-02-01"])
-def test_custom_batch_sync_starting_timestamp(tap: SimpleTestTap, bookmark: str | None):
-    """Custom batch streams use the same initial timestamp as record streams."""
+def test_custom_batch_sync_starting_timestamp(
+    tap: SimpleTestTap,
+    bookmark: str | None,
+    capsys: pytest.CaptureFixture[str],
+):
+    """Custom batch streams use the same initial timestamp as record streams.
+
+    Args:
+        tap: Tap configured with a start date.
+        bookmark: Optional timestamp saved by a previous sync.
+        capsys: Captures the final Singer state message.
+    """
     seen = []
 
     class BatchStream(SimpleTestStream):
@@ -919,3 +930,50 @@ def test_custom_batch_sync_starting_timestamp(tap: SimpleTestTap, bookmark: str 
     assert seen == [
         parse(bookmark or CONFIG_START_DATE).replace(tzinfo=dt.timezone.utc)
     ]
+    messages = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert messages[-1]["type"] == "STATE"
+    assert (
+        "starting_replication_value"
+        not in messages[-1]["value"]["bookmarks"][stream.name]
+    )
+
+
+@pytest.mark.parametrize("sync_context", [None, {"id": 1}])
+def test_custom_batch_reader_uses_partition_bookmarks(
+    tap: SimpleTestTap, sync_context: Context | None
+):
+    """A custom batch reader can resume each partition independently.
+
+    Args:
+        tap: Tap configured with a start date.
+        sync_context: One explicit partition, or None to sync all partitions.
+    """
+    seen = []
+
+    class BatchStream(SimpleTestStream):
+        @override
+        def get_batches(
+            self, batch_config: BatchConfig, context: Context | None = None
+        ):
+            assert context == sync_context
+            partitions = [context] if context is not None else self.partitions or []
+            seen.extend(self.get_starting_replication_key_value(p) for p in partitions)
+            yield batch_config.encoding, ["file:///batch.jsonl"]
+
+    batch_tap = SimpleTestTap(
+        config={**tap.config, "batch_config": {"encoding": {"format": "jsonl"}}},
+    )
+    stream = BatchStream(batch_tap)
+    bookmarks = ["2021-02-01", "2021-03-01"]
+    for index, bookmark in enumerate(bookmarks):
+        stream.get_context_state({"id": index}).update(
+            replication_key=stream.replication_key,
+            replication_key_value=bookmark,
+        )
+
+    stream.sync(sync_context)
+
+    assert seen == (bookmarks if sync_context is None else [bookmarks[1]])
+    assert "starting_replication_value" not in stream.stream_state
+    for partition in stream.stream_state["partitions"]:
+        assert "starting_replication_value" not in partition
