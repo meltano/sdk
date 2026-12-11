@@ -26,7 +26,7 @@ from singer_sdk.streams.core import REPLICATION_FULL_TABLE, REPLICATION_INCREMEN
 from singer_sdk.streams.graphql import GraphQLStream
 from singer_sdk.streams.rest import RESTStream
 from singer_sdk.typing import IntegerType, PropertiesList, Property, StringType
-from tests.core.conftest import SimpleTestStream
+from tests.core.conftest import SimpleTestStream, SimpleTestTap
 
 if sys.version_info >= (3, 12):
     from typing import override  # noqa: ICN003
@@ -37,8 +37,8 @@ if t.TYPE_CHECKING:
     import requests_mock
 
     from singer_sdk import Stream, Tap
+    from singer_sdk.helpers._batch import BatchConfig
     from singer_sdk.helpers.types import Context, Record
-    from tests.core.conftest import SimpleTestTap
 
 CONFIG_START_DATE = "2021-01-01"
 
@@ -884,3 +884,38 @@ def test_get_batch_config_with_encoding(stream: SimpleTestStream):
     )
     assert batch_config is not None
     assert batch_config.encoding.format == "jsonl"
+
+
+@pytest.mark.parametrize("bookmark", [None, "2021-02-01"])
+def test_custom_batch_sync_starting_timestamp(tap: SimpleTestTap, bookmark: str | None):
+    """Custom batch streams use the same initial timestamp as record streams."""
+    seen = []
+
+    class BatchStream(SimpleTestStream):
+        @override
+        def get_batches(
+            self, batch_config: BatchConfig, context: Context | None = None
+        ):
+            seen.append(self.get_starting_timestamp(context))
+            yield batch_config.encoding, ["file:///batch.jsonl"]
+
+    batch_tap = SimpleTestTap(
+        config={**tap.config, "batch_config": {"encoding": {"format": "jsonl"}}},
+    )
+    stream = BatchStream(batch_tap)
+    if bookmark:
+        batch_tap.load_state(
+            {
+                "bookmarks": {
+                    stream.name: {
+                        "replication_key": stream.replication_key,
+                        "replication_key_value": bookmark,
+                    }
+                }
+            },
+        )
+
+    stream.sync()
+    assert seen == [
+        parse(bookmark or CONFIG_START_DATE).replace(tzinfo=dt.timezone.utc)
+    ]

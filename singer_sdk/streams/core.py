@@ -1287,6 +1287,7 @@ class Stream(abc.ABC):  # noqa: PLR0904
             batch_config: The batch configuration.
             context: Stream partition or context dictionary.
         """
+        self._write_starting_replication_value(context)
         with self.get_batch_counter() as counter:
             for encoding, manifest in self.get_batches(batch_config, context):
                 counter.increment()
