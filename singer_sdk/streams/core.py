@@ -16,6 +16,7 @@ __lazy_modules__ = {
     "singer_sdk.helpers._catalog",
     "singer_sdk.helpers._compat",
     "singer_sdk.helpers._flattening",
+    "singer_sdk.helpers._state",
     "singer_sdk.helpers._typing",
     "singer_sdk.helpers._util",
     "singer_sdk.mapper",
@@ -58,6 +59,7 @@ from singer_sdk.helpers._compat import (
     datetime_fromisoformat,
 )
 from singer_sdk.helpers._flattening import get_flattening_options
+from singer_sdk.helpers._state import STARTING_MARKER
 from singer_sdk.helpers._typing import (
     _warn_unmapped_properties,
     conform_record_data_types,
@@ -1290,11 +1292,29 @@ class Stream(abc.ABC):  # noqa: PLR0904
             batch_config: The batch configuration.
             context: Stream partition or context dictionary.
         """
+        starting_states = []
+        # The default batch reader manages its bookmarks in the record and Arrow paths.
+        if (
+            type(self).get_batches is not Stream.get_batches
+            and self.replication_method != REPLICATION_FULL_TABLE
+        ):
+            contexts = (context,) if context is not None else self.partitions or (None,)
+            for partition in contexts:
+                self._write_starting_replication_value(partition)
+                starting_states.append(self.get_context_state(partition))
+
         with self.get_batch_counter() as counter:
             for encoding, manifest in self.get_batches(batch_config, context):
                 counter.increment()
                 self._write_batch_message(encoding=encoding, manifest=manifest)
                 self._write_state_message()
+
+        if starting_states:
+            # Leave promotion of progress shared by multiple child contexts to the tap.
+            for state in starting_states:
+                state.pop(STARTING_MARKER, None)
+            self.state_manager.is_flushed = False
+            self._write_state_message()
 
     # Public methods ("final", not recommended to be overridden)
 
