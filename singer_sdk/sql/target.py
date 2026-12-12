@@ -100,8 +100,7 @@ class SQLTarget(Target):
 
     @property
     def _state_namespace(self) -> str:
-        namespace: str = self.config.get("state_namespace") or self.namespace
-        return namespace
+        return self.state_namespace or self.namespace
 
     @functools.cached_property
     def _state_table(self) -> sa.Table:
