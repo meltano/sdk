@@ -13,6 +13,7 @@ import pytest
 import time_machine
 
 from singer_sdk import Stream, Tap
+from singer_sdk.exceptions import DiscoveryError
 
 if sys.version_info >= (3, 12):
     from typing import override  # noqa: ICN003
@@ -778,3 +779,116 @@ def test_ignore_parent_replication_key(
     buf.seek(0)
     snapshot.assert_match(buf.read(), "singer.jsonl")
     snapshot.assert_match(caplog.text, "stderr.log")
+
+
+def test_duplicate_child_stream_names_error():
+    """Test that a DiscoveryError is raised for duplicate child stream names."""
+
+    class ChildOverride(Child):
+        """A child stream with the same name as Child."""
+
+    class DuplicateChildTap(Tap):
+        """A tap with two child streams sharing the same name."""
+
+        name = "my-tap-duplicate-child"
+
+        @override
+        def discover_streams(self):
+            """Discover streams."""
+            return [Parent(self), Child(self), ChildOverride(self)]
+
+    with pytest.raises(DiscoveryError, match="Duplicate stream name 'child'"):
+        DuplicateChildTap()
+
+
+def test_duplicate_top_level_stream_names_error():
+    """Test that a DiscoveryError is raised for duplicate top-level names."""
+
+    class Items(Stream):
+        """A top-level stream."""
+
+        name = "items"
+        schema: t.ClassVar[dict] = {
+            "type": "object",
+            "properties": {"id": {"type": "integer"}},
+        }
+
+        @override
+        def get_records(self, context: Context | None):
+            """Get dummy records."""
+            yield {"id": 1}
+
+    class OtherItems(Items):
+        """A top-level stream with the same name as Items."""
+
+    class DuplicateTopLevelTap(Tap):
+        """A tap with two top-level streams sharing the same name."""
+
+        name = "my-tap-duplicate-top-level"
+
+        @override
+        def discover_streams(self):
+            """Discover streams."""
+            return [Items(self), OtherItems(self)]
+
+    with pytest.raises(DiscoveryError, match="Duplicate stream name 'items'"):
+        _ = DuplicateTopLevelTap().streams
+
+    catalog = {
+        "streams": [
+            {
+                "tap_stream_id": "items",
+                "stream": "items",
+                "schema": Items.schema,
+                "metadata": [{"breadcrumb": [], "metadata": {"selected": True}}],
+            },
+        ],
+    }
+    # With an input catalog, the error surfaces when the sync starts.
+    tap = DuplicateTopLevelTap(catalog=catalog)
+    with pytest.raises(DiscoveryError, match="Duplicate stream name 'items'"):
+        tap.sync_all()
+
+
+def test_same_stream_class_instantiated_twice_error():
+    """Test a DiscoveryError is raised when a stream class is added twice."""
+
+    class DuplicateInstanceTap(Tap):
+        """A tap that discovers two instances of the same stream class."""
+
+        name = "my-tap-duplicate-instance"
+
+        @override
+        def discover_streams(self):
+            """Discover streams."""
+            return [Parent(self), Child(self), Child(self)]
+
+    with pytest.raises(DiscoveryError, match="Duplicate stream name 'child'"):
+        _ = DuplicateInstanceTap().streams
+
+
+def test_duplicate_stream_name_error_escapes_control_characters():
+    """Escape control characters in a duplicate stream name in the error."""
+
+    class ControlCharacterStream(Parent):
+        """A stream with a newline and a terminal escape in its name."""
+
+        name = "parent\n\x1b[31m"
+
+    class DuplicateStreamTap(Tap):
+        """A tap that discovers the same stream twice."""
+
+        name = "my-tap-duplicate-control-character"
+
+        @override
+        def discover_streams(self):
+            """Discover streams."""
+            return [ControlCharacterStream(self), ControlCharacterStream(self)]
+
+    with pytest.raises(DiscoveryError) as exc_info:
+        DuplicateStreamTap()
+
+    message = str(exc_info.value)
+    assert r"Duplicate stream name 'parent\n\x1b[31m'" in message
+    assert "\n" not in message
+    assert "\x1b" not in message
