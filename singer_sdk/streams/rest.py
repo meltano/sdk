@@ -750,9 +750,7 @@ class _HTTPStream(Stream, abc.ABC, t.Generic[_TToken]):  # noqa: PLR0904
             the "cost domains". See `calculate_sync_cost` for details.
         """
         call_costs = self.calculate_sync_cost(request, response, context)
-        self._sync_costs = {
-            k: self._sync_costs.get(k, 0) + call_costs.get(k, 0) for k in call_costs
-        }
+        self._sync_costs.update(call_costs)
         return self._sync_costs
 
     # Overridable:
