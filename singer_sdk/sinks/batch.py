@@ -77,7 +77,10 @@ class BatchSink(Sink):
             record: Individual record in the stream.
             context: Stream partition or context dictionary.
         """
-        context.setdefault("records", []).append(record)
+        if "records" not in context:
+            context["records"] = []
+
+        context["records"].append(record)
 
     @override
     @abc.abstractmethod
