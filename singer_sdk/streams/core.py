@@ -1148,8 +1148,7 @@ class Stream(abc.ABC):  # noqa: PLR0904
         partition_context = partition_context or {}
         for key, val in partition_context.items():
             # Add state context to records if not already present
-            if key not in record:
-                record[key] = val
+            record.setdefault(key, val)
 
         for context in self.generate_child_contexts(
             record=record,

@@ -431,9 +431,7 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
                 )
                 raise DiscoveryError(msg)
             stream_types_by_name[stream.name] = stream_type
-            if stream_type not in streams_by_type:
-                streams_by_type[stream_type] = []
-            streams_by_type[stream_type].append(stream)
+            streams_by_type.setdefault(stream_type, []).append(stream)
 
         # Initialize child streams list for parents
         for stream_type, streams in streams_by_type.items():

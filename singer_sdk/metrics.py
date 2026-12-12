@@ -353,10 +353,9 @@ class Timer(Meter):
             exc_val: The exception value.
             exc_tb: The exception traceback.
         """
-        if Tag.STATUS not in self.tags:
-            self.tags[Tag.STATUS] = (
-                Status.SUCCEEDED if exc_type is None else Status.FAILED
-            )
+        self.tags.setdefault(
+            Tag.STATUS, Status.SUCCEEDED if exc_type is None else Status.FAILED
+        )
         log(self.logger, Point("timer", self.metric, self.elapsed(), self.tags))
 
     def elapsed(self) -> float:

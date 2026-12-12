@@ -619,8 +619,7 @@ class CustomStreamMap(StreamMap):
             # Start with only the defined (or transformed) key properties
             transformed_schema = th.PropertiesList().to_dict()
 
-        if "properties" not in transformed_schema:
-            transformed_schema["properties"] = {}
+        transformed_schema.setdefault("properties", {})
 
         stream_map_parsed: list[tuple[str, str | None, ast.Expr | None]] = []
         for prop_key, prop_def in list(stream_map.items()):
