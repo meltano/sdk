@@ -542,6 +542,25 @@ def test_sync_costs_calculation(tap: Tap, caplog):
         assert f"Total Sync costs for stream {stream.name}" in record.message
 
 
+def test_sync_costs_keep_domains_missing_from_later_requests(tap: Tap, caplog):
+    """Test a cost domain stays in the total when a later request omits it."""
+    fake_request = requests.PreparedRequest()
+    fake_response = requests.Response()
+
+    stream = RestTestStream(tap)
+    call_costs = iter([{"a": 1}, {"b": 1}])
+    stream.calculate_sync_cost = lambda *_: next(call_costs)
+
+    stream.update_sync_costs(fake_request, fake_response, None)
+    total = stream.update_sync_costs(fake_request, fake_response, None)
+    assert total == {"a": 1, "b": 1}
+
+    with caplog.at_level(logging.INFO, logger=tap.name):
+        stream.log_sync_costs()
+
+    assert caplog.records[0].message.endswith("{'a': 1, 'b': 1}")
+
+
 def test_non_json_payload(tap: Tap, requests_mock: requests_mock.Mocker):
     """Test non-JSON payload is handled correctly."""
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 __lazy_modules__ = {
+    "collections",
     "copy",
     "datetime",
     "json",
@@ -34,6 +35,7 @@ import json
 import logging
 import typing as t
 import warnings
+from collections import Counter
 from os import PathLike
 from pathlib import Path
 from types import MappingProxyType
@@ -185,7 +187,7 @@ class Stream(abc.ABC):  # noqa: PLR0904
         self._metadata: singer.MetadataMapping | None = None
         self._mask: singer.SelectionMask | None = None
         self._schema: dict | None = None
-        self._sync_costs: dict[str, int] = {}
+        self._sync_costs: Counter[str] = Counter()
         self._state_manager: StreamStateManager | None = None
         self.child_streams: list[Stream] = []
 
@@ -987,7 +989,9 @@ class Stream(abc.ABC):  # noqa: PLR0904
         the stream.
         """
         if len(self._sync_costs) > 0:
-            self.log(f"Total Sync costs for stream {self.name}: {self._sync_costs}")
+            self.log(
+                f"Total Sync costs for stream {self.name}: {dict(self._sync_costs)}"
+            )
 
     def get_record_counter(
         self,
