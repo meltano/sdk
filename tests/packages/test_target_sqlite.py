@@ -955,6 +955,37 @@ def test_sqlite_target_state(
     assert all(row.updated_at for row in rows)
 
 
+def test_sqlite_target_write_state(tmp_path: Path):
+    """Test that the target sets and deletes states from a state file."""
+    db_path = tmp_path / "target.sqlite"
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({"path_to_db": str(db_path)}))
+    state = {"bookmarks": {"users": {"id": 1}}}
+
+    def write_state(states: dict) -> None:
+        state_path = tmp_path / "states.json"
+        state_path.write_text(json.dumps(states))
+        result = CliRunner().invoke(
+            SQLiteTarget.cli,
+            [
+                "--config",
+                str(config_path),
+                "--state-namespace",
+                "main",
+                "--write-state",
+                str(state_path),
+            ],
+        )
+        assert result.exit_code == 0, result.output
+
+    write_state({"dev:users": state, "prod:users": state})
+    write_state({"dev:users": {}})
+
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute("SELECT state_id, state FROM state").fetchall()
+    assert rows == [("prod:users", '{"bookmarks":{"users":{"id":1}}}')]
+
+
 class _TargetWithOwnInit(SQLiteTarget):
     def __init__(
         self,

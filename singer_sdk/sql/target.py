@@ -129,14 +129,18 @@ class SQLTarget(Target):
         table = self._state_table
         with self.target_connector._connect() as conn, conn.begin():  # noqa: SLF001
             conn.execute(table.delete().where(table.c.state_id == state_id))
-            conn.execute(
-                table.insert().values(
-                    state_id=state_id,
-                    state=serialize_json(state),
-                    updated_at=dt.datetime.now(dt.timezone.utc),
-                ),
-            )
-        self.logger.info("Wrote state '%s' to %s", state_id, table.fullname)
+            if state:
+                conn.execute(
+                    table.insert().values(
+                        state_id=state_id,
+                        state=serialize_json(state),
+                        updated_at=dt.datetime.now(dt.timezone.utc),
+                    ),
+                )
+        if state:
+            self.logger.info("Wrote state '%s' to %s", state_id, table.fullname)
+        else:
+            self.logger.info("Deleted state '%s' from %s", state_id, table.fullname)
 
     @classmethod
     @override
