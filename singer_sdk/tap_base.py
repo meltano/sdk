@@ -37,6 +37,7 @@ from singer_sdk.exceptions import (
     AbortedSyncFailedException,
     AbortedSyncPausedException,
     ConfigValidationError,
+    DiscoveryError,
 )
 from singer_sdk.helpers import _state
 from singer_sdk.helpers._compat import SingerSDKDeprecationWarning
@@ -93,7 +94,7 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
     """The message writer class to use for writing messages."""
 
     #: A list of capabilities supported by this tap.
-    capabilities: t.ClassVar[list[CapabilitiesEnum]] = [
+    capabilities: t.ClassVar[t.Sequence[CapabilitiesEnum]] = [
         TapCapabilities.CATALOG,
         TapCapabilities.STATE,
         TapCapabilities.DISCOVER,
@@ -410,16 +411,27 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
 
         Returns:
             A list of discovered streams, ordered by name.
+
+        Raises:
+            DiscoveryError: If two discovered streams have the same name.
         """
         # Build the parent-child dependency DAG
 
         # Index streams by type
         streams_by_type: dict[type[Stream], list[Stream]] = {}
+        stream_types_by_name: dict[str, type[Stream]] = {}
         for stream in self.discover_streams():
             stream_type = type(stream)
-            if stream_type not in streams_by_type:
-                streams_by_type[stream_type] = []
-            streams_by_type[stream_type].append(stream)
+            if stream.name in stream_types_by_name:
+                existing_type = stream_types_by_name[stream.name]
+                msg = (
+                    f"Duplicate stream name {stream.name!r} in discovered "
+                    f"streams: '{existing_type.__name__}' and "
+                    f"'{stream_type.__name__}'. Stream names must be unique."
+                )
+                raise DiscoveryError(msg)
+            stream_types_by_name[stream.name] = stream_type
+            streams_by_type.setdefault(stream_type, []).append(stream)
 
         # Initialize child streams list for parents
         for stream_type, streams in streams_by_type.items():
@@ -563,7 +575,7 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
         config: _ConfigInput | None = None,
         state: t.IO[str] | None = None,
         catalog: t.IO[str] | None = None,
-    ) -> None:  # ty:ignore[invalid-method-override]
+    ) -> None:  # ty:ignore[incompatible-method-override]
         """Invoke the tap's command line interface.
 
         Args:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import typing as t
 from contextlib import nullcontext
@@ -18,6 +19,8 @@ else:
 
 if t.TYPE_CHECKING:
     from contextlib import AbstractContextManager
+
+    import requests_mock
 
 
 class CustomResponseValidationStream(RESTStream):
@@ -47,6 +50,25 @@ class CustomResponseValidationStream(RESTStream):
             raise RetriableAPIError(msg)
 
 
+class RateLimitedStream(RESTStream):
+    """Stream for driving retries through the request decorator."""
+
+    url_base = "https://ratelimited.test"
+    name = "ratelimited"
+    schema: t.ClassVar[dict] = {"type": "object", "properties": {}}
+    path = "/dummy"
+
+    def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
+        """Record the wait before each retry, and retry without sleep."""
+        super().__init__(*args, **kwargs)
+        self.waits: list[float] = []
+
+    @override
+    def backoff_jitter(self, value):
+        self.waits.append(value)
+        return 0
+
+
 @pytest.fixture
 def basic_rest_stream(rest_tap):
     """Get a RESTful tap stream."""
@@ -57,6 +79,12 @@ def basic_rest_stream(rest_tap):
 def custom_validation_stream(rest_tap):
     """Get a RESTful tap stream with custom response validation."""
     return CustomResponseValidationStream(rest_tap)
+
+
+@pytest.fixture
+def rate_limited_stream(rest_tap):
+    """Get a RESTful tap stream with the default authenticator."""
+    return RateLimitedStream(rest_tap)
 
 
 @pytest.mark.parametrize(
@@ -229,3 +257,147 @@ def test_rate_limiting_status_override(
 
     with expectation:
         basic_rest_stream.validate_response(fake_response)
+
+
+@pytest.mark.parametrize(
+    "headers,expected",
+    [
+        ({"Retry-After": "30"}, 30),
+        ({"Retry-After": "0"}, 0),
+        # Other rate-limit headers are left to an override of the hook.
+        ({"X-RateLimit-Reset": "45"}, None),
+        ({"Retry-After": ""}, None),
+        ({}, None),
+    ],
+    ids=[
+        "retry-after-seconds",
+        "retry-after-zero",
+        "ratelimit-reset-ignored",
+        "retry-after-empty",
+        "no-headers",
+    ],
+)
+def test_backoff_wait_from_response(
+    basic_rest_stream: RESTStream,
+    headers: dict[str, str],
+    expected: float | None,
+):
+    response = requests.Response()
+    response.status_code = 429
+    response.headers.update(headers)
+
+    assert basic_rest_stream.backoff_wait_from_response(response) == expected
+
+
+@pytest.mark.parametrize("value", ["soon", "2.0"], ids=["text", "decimal"])
+def test_backoff_wait_from_response_invalid(
+    basic_rest_stream: RESTStream,
+    caplog: pytest.LogCaptureFixture,
+    value: str,
+):
+    """An invalid ``Retry-After`` value logs a warning and uses the default."""
+    response = requests.Response()
+    response.status_code = 429
+    response.headers.update({"Retry-After": value})
+
+    with caplog.at_level(logging.WARNING):
+        assert basic_rest_stream.backoff_wait_from_response(response) is None
+
+    assert f"Ignoring an invalid Retry-After header: {value}" in caplog.text
+
+
+def _retriable(headers: dict[str, str] | None) -> RetriableAPIError:
+    response = requests.Response()
+    response.status_code = 429
+    if headers:
+        response.headers.update(headers)
+    return RetriableAPIError("rate limited", response)
+
+
+def test_backoff_wait_generator_respects_retry_after_and_falls_back(
+    basic_rest_stream: RESTStream,
+):
+    """Retry-After sets the wait; other errors fall back to exponential backoff."""
+    gen = basic_rest_stream.backoff_wait_generator()
+    gen.send(None)  # Prime the generator, as backoff does.
+
+    # Retriable error with Retry-After -> the header's wait.
+    assert gen.send(_retriable({"Retry-After": "30"})) == 30
+
+    # Connection error has no response -> exponential backoff.
+    assert gen.send(requests.exceptions.ConnectionError()) == 2
+
+    # Retriable error without Retry-After -> exponential backoff continues.
+    assert gen.send(_retriable(None)) == 4
+
+    # Retriable error without a response -> exponential backoff continues.
+    assert gen.send(RetriableAPIError("no response")) == 8
+
+
+def test_retry_after_zero_through_request_decorator(
+    rate_limited_stream: RateLimitedStream,
+    requests_mock: requests_mock.Mocker,
+):
+    """A 429 with ``Retry-After: 0`` retries before the first exponential wait."""
+    requests_mock.get(
+        "https://ratelimited.test/dummy",
+        [
+            {"status_code": 429, "headers": {"Retry-After": "0"}},
+            {"status_code": 200, "json": [{"id": 1}]},
+        ],
+    )
+
+    records = list(rate_limited_stream.get_records(None))
+
+    assert records == [{"id": 1}]
+    assert requests_mock.call_count == 2
+    assert rate_limited_stream.waits == [0]
+
+
+def test_invalid_retry_after_through_request_decorator(
+    rate_limited_stream: RateLimitedStream,
+    requests_mock: requests_mock.Mocker,
+    caplog: pytest.LogCaptureFixture,
+):
+    """An invalid ``Retry-After`` value retries with exponential backoff."""
+    requests_mock.get(
+        "https://ratelimited.test/dummy",
+        [
+            {"status_code": 429, "headers": {"Retry-After": "2.0"}},
+            {"status_code": 200, "json": [{"id": 1}]},
+        ],
+    )
+
+    with caplog.at_level(logging.WARNING):
+        records = list(rate_limited_stream.get_records(None))
+
+    assert records == [{"id": 1}]
+    assert requests_mock.call_count == 2
+    assert "Ignoring an invalid Retry-After header: 2.0" in caplog.text
+    assert rate_limited_stream.waits == [2]
+
+
+def test_raising_backoff_wait_override_stops_the_sync(
+    rest_tap,
+    requests_mock: requests_mock.Mocker,
+):
+    """An override of the hook that raises is not hidden by the fallback."""
+
+    class BrokenOverrideStream(RateLimitedStream):
+        @override
+        def backoff_wait_from_response(self, response):
+            msg = "broken override"
+            raise ValueError(msg)
+
+    stream = BrokenOverrideStream(rest_tap)
+    requests_mock.get(
+        "https://ratelimited.test/dummy",
+        status_code=429,
+        headers={"Retry-After": "30"},
+    )
+
+    with pytest.raises(ValueError, match="broken override"):
+        list(stream.get_records(None))
+
+    assert requests_mock.call_count == 1
+    assert stream.waits == []

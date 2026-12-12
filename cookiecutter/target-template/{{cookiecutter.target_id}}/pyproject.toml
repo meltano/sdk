@@ -70,7 +70,7 @@ test = [
 ]
 typing = [
     "mypy>=2.1",
-    "ty>=0.0.41",
+    "ty>=1",
     {%- if cookiecutter.serialization_method == "SQL" %}
     "sqlalchemy-stubs",
     {%- endif %}
@@ -108,6 +108,7 @@ addopts = [
 ]
 filterwarnings = [
     "error",
+    "once:Python 3.* its end of life:FutureWarning",
 ]
 log_level = "INFO"
 minversion = "9"

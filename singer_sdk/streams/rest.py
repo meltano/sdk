@@ -23,6 +23,8 @@ __lazy_modules__ = {
     "singer_sdk.singerlib",
     "singer_sdk.tap_base",
     "urllib.parse",
+    "urllib3.exceptions",
+    "urllib3.util.retry",
     "warnings",
 }
 
@@ -41,6 +43,8 @@ from warnings import warn
 import backoff
 import requests
 import requests.exceptions
+from urllib3.exceptions import InvalidHeader
+from urllib3.util.retry import Retry
 
 from singer_sdk import metrics
 from singer_sdk.authenticators import SimpleAuthenticator
@@ -294,7 +298,7 @@ class _HTTPStream(Stream, abc.ABC, t.Generic[_TToken]):  # noqa: PLR0904
                 SingerSDKDeprecationWarning,
                 stacklevel=2,
             )
-            return self.rest_method  # type: ignore[no-any-return]  # ty:ignore[invalid-return-type]
+            return self.rest_method  # type: ignore[no-any-return]  # ty:ignore[invalid-explicit-return]
 
         return "GET"
 
@@ -508,7 +512,7 @@ class _HTTPStream(Stream, abc.ABC, t.Generic[_TToken]):  # noqa: PLR0904
             A :class:`requests.PreparedRequest` object.
         """
         request = requests.Request(*args, **kwargs)
-        request.headers.setdefault("User-Agent", self.user_agent)  # type: ignore[attr-defined] # ty: ignore[unresolved-attribute]
+        request.headers.setdefault("User-Agent", self.user_agent)  # type: ignore[attr-defined] # ty: ignore[missing-attribute]
         self.requests_session.auth = self.authenticator
         return self.requests_session.prepare_request(request)
 
@@ -746,9 +750,7 @@ class _HTTPStream(Stream, abc.ABC, t.Generic[_TToken]):  # noqa: PLR0904
             the "cost domains". See `calculate_sync_cost` for details.
         """
         call_costs = self.calculate_sync_cost(request, response, context)
-        self._sync_costs = {
-            k: self._sync_costs.get(k, 0) + call_costs.get(k, 0) for k in call_costs
-        }
+        self._sync_costs.update(call_costs)
         return self._sync_costs
 
     # Overridable:
@@ -859,18 +861,82 @@ class _HTTPStream(Stream, abc.ABC, t.Generic[_TToken]):  # noqa: PLR0904
         """
         return SimpleAuthenticator()
 
-    def backoff_wait_generator(self) -> t.Generator[float, None, None]:  # noqa: PLR6301
+    def backoff_wait_generator(self) -> t.Generator[float, None, None]:
         """The wait generator used by the backoff decorator on request failure.
+
+        When a :class:`~singer_sdk.exceptions.RetriableAPIError` carries a response,
+        the wait comes from
+        :meth:`~singer_sdk.RESTStream.backoff_wait_from_response`, which by default
+        reads the ``Retry-After`` header. Otherwise, and for errors without a
+        response such as connection resets and timeouts, the wait comes from
+        exponential backoff (:func:`backoff.expo`).
 
         See for options:
         https://github.com/litl/backoff/blob/master/backoff/_wait_gen.py
 
         And see for examples: `Code Samples <../code_samples.html#custom-backoff>`_
 
-        Returns:
-            The wait generator
+        Yields:
+            The number of seconds to wait before the next retry.
         """
-        return backoff.expo(factor=2)
+        exponential = backoff.expo(factor=2)
+        next(exponential)  # Prime the exponential fallback generator.
+
+        # ``backoff`` primes this generator with an empty send, then sends the
+        # exception it caught before each retry.
+        exception: BaseException | None = yield  # type: ignore[misc]  # ty:ignore[invalid-yield]
+        while True:
+            if (
+                isinstance(exception, RetriableAPIError)
+                and exception.response is not None
+                and (wait := self.backoff_wait_from_response(exception.response))
+                is not None
+            ):
+                exception = yield wait
+            else:
+                exception = yield next(exponential)
+
+    def backoff_wait_from_response(
+        self,
+        response: requests.Response,
+    ) -> float | None:
+        """Return the seconds to wait before a retry, or ``None`` for the default.
+
+        By default this reads the ``Retry-After`` header (:rfc:`9110#section-10.2.3`),
+        either a number of seconds or an HTTP date, with
+        :meth:`urllib3.util.Retry.parse_retry_after`. A date in the past is a wait
+        of 0 seconds.
+
+        Returns ``None`` when the response has no ``Retry-After`` header, or when its
+        value cannot be read, in which case
+        :meth:`~singer_sdk.RESTStream.backoff_wait_generator` falls back to
+        exponential backoff. A value that cannot be read, such as ``2.0``, also logs
+        a warning. To read such a value, override this method.
+
+        Other rate-limit headers, such as ``X-RateLimit-Reset``, have no common
+        format, so they are not read by default. Override this method to read them
+        for an API whose format you know.
+
+        Args:
+            response: The HTTP response that triggered the retry.
+
+        Returns:
+            The number of seconds to wait, or ``None`` to fall back to exponential
+            backoff.
+
+        .. versionadded:: 0.55.0
+        """
+        retry_after = response.headers.get("Retry-After")
+        if not retry_after:
+            return None
+        try:
+            return Retry().parse_retry_after(retry_after)
+        except InvalidHeader:
+            self.logger.warning(
+                "Ignoring an invalid Retry-After header: %s",
+                retry_after,
+            )
+        return None
 
     def backoff_max_tries(self) -> int:  # noqa: PLR6301
         """The number of attempts before giving up when retrying requests.

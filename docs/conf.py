@@ -14,10 +14,19 @@
 #
 from __future__ import annotations
 
+import functools
+import inspect
 import os
+import pkgutil
 import sys
+import typing as t
 from datetime import datetime
 from pathlib import Path
+
+from docutils import nodes
+
+if t.TYPE_CHECKING:
+    from sphinx.application import Sphinx
 
 sys.path.insert(0, str(Path("..").resolve()))
 
@@ -190,9 +199,55 @@ def linkcode_resolve(domain: str, info: dict) -> str | None:
         return None
     if not info["module"]:
         return None
-    filename = info["module"].replace(".", "/")
 
-    if filename == "singer_sdk":
-        filename = "singer_sdk/__init__"
+    # A class that a package re-exports reports the package as its module, so find
+    # the file that defines the object.
+    owner_name, _, member = info["fullname"].rpartition(".")
+    owner = pkgutil.resolve_name(f"{info['module']}:{owner_name}")
+    value = getattr(owner, member, None)
+    if isinstance(value, property):
+        value = value.fget
+    elif isinstance(value, functools.cached_property):
+        value = value.func
 
-    return f"https://github.com/meltano/sdk/tree/main/{filename}.py"
+    # An attribute has no source of its own, and an annotation-only attribute has no
+    # value, so link to the class that holds it. Its value can be a class or a
+    # function defined elsewhere, so check the name.
+    target = owner
+    is_function_or_class = inspect.isroutine(value) or inspect.isclass(value)
+    if is_function_or_class and value.__name__ == member:
+        target = inspect.unwrap(value)
+
+    for obj in (target, owner):
+        try:
+            source_file = inspect.getsourcefile(obj)
+            lines, start = inspect.getsourcelines(obj)
+        except (TypeError, OSError):
+            continue
+        break
+    else:
+        return None
+
+    repo_root = Path(__file__).parent.parent
+    if not Path(source_file).is_relative_to(repo_root):
+        return None
+
+    path = Path(source_file).relative_to(repo_root).as_posix()
+    # A pull request build holds the pull request number in the identifier.
+    ref = (
+        os.environ["READTHEDOCS_GIT_COMMIT_HASH"]
+        if os.environ.get("READTHEDOCS_VERSION_TYPE") == "external"
+        else os.environ.get("READTHEDOCS_GIT_IDENTIFIER", "main")
+    )
+    end = start + len(lines) - 1
+    return f"https://github.com/meltano/sdk/blob/{ref}/{path}#L{start}-L{end}"
+
+
+def _open_source_links_in_new_tab(_app: Sphinx, doctree: nodes.document) -> None:
+    for node in doctree.findall(nodes.inline):
+        if "viewcode-link" in node["classes"]:
+            node.parent["target"] = "_blank"
+
+
+def setup(app: Sphinx) -> None:
+    app.connect("doctree-read", _open_source_links_in_new_tab)

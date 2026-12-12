@@ -5,17 +5,16 @@ from __future__ import annotations
 __lazy_modules__ = {
     "copy",
     "datetime",
-    "gzip",
-    "importlib.util",
+    "itertools",
     "jsonschema",
     "logging",
     "singer_sdk",
+    "singer_sdk.batch",
     "singer_sdk.exceptions",
     "singer_sdk.helpers._batch",
     "singer_sdk.helpers._compat",
     "singer_sdk.helpers._typing",
     "singer_sdk.helpers.conform",
-    "singer_sdk.singerlib.json",
     "singer_sdk.singerlib.types",
     "singer_sdk.target_base",
     "singer_sdk.typing",
@@ -24,24 +23,24 @@ __lazy_modules__ = {
 
 import abc
 import copy
-import datetime
-import importlib.util
+import datetime as dt
+import itertools
 import sys
 import time
 import typing as t
 from functools import cached_property
-from gzip import open as gzip_open
 from types import MappingProxyType
 
 import jsonschema
 
 from singer_sdk import metrics
+from singer_sdk.batch import BaseBatchReader
 from singer_sdk.exceptions import (
     InvalidJSONSchema,
     InvalidRecord,
     MissingKeyPropertiesError,
 )
-from singer_sdk.helpers._batch import BatchConfig, BatchFileFormat, StorageTarget
+from singer_sdk.helpers._batch import BatchConfig, StorageTarget
 from singer_sdk.helpers._compat import (
     date_fromisoformat,
     datetime_fromisoformat,
@@ -52,7 +51,6 @@ from singer_sdk.helpers._typing import (
     handle_invalid_timestamp_in_record,
 )
 from singer_sdk.helpers.conform import DatetimeErrorTreatmentEnum
-from singer_sdk.singerlib.json import deserialize_json
 from singer_sdk.typing import DEFAULT_JSONSCHEMA_VALIDATOR
 
 if sys.version_info >= (3, 12):
@@ -61,7 +59,6 @@ else:
     from typing_extensions import override
 
 if t.TYPE_CHECKING:
-    from gzip import GzipFile
     from logging import Logger
 
     from singer_sdk.helpers._batch import BaseBatchFileEncoding
@@ -478,12 +475,11 @@ class Sink(abc.ABC):  # noqa: PLR0904
             context: Stream partition or context dictionary.
         """
         record["_sdc_extracted_at"] = message.get("time_extracted")
-        record["_sdc_received_at"] = datetime.datetime.now(
-            tz=datetime.timezone.utc,
+        record["_sdc_received_at"] = dt.datetime.now(
+            tz=dt.timezone.utc,
         ).isoformat()
         record["_sdc_batched_at"] = (
-            context.get("batch_start_time")
-            or datetime.datetime.now(tz=datetime.timezone.utc)
+            context.get("batch_start_time") or dt.datetime.now(tz=dt.timezone.utc)
         ).isoformat()
         record["_sdc_deleted_at"] = record.get("_sdc_deleted_at")
         record["_sdc_sequence"] = round(time.time() * 1000)
@@ -771,55 +767,33 @@ class Sink(abc.ABC):  # noqa: PLR0904
     ) -> None:
         """Process a batch file with the given batch context.
 
-        For JSONL-encoded batch files, expects raw JSON records (one per line),
-        not Singer protocol messages.
+        Files are decoded with the :class:`~singer_sdk.batch.BaseBatchReader`
+        registered for the encoding format. For JSONL-encoded batch files, expects
+        raw JSON records (one per line), not Singer protocol messages.
+
+        Records are read incrementally and passed to
+        :meth:`~singer_sdk.Sink.process_batch` in chunks of at most
+        :attr:`~singer_sdk.Sink.max_size` records, so memory use doesn't scale with
+        the size of the file.
 
         Args:
             encoding: The batch file encoding.
             files: The batch files to process.
-
-        Raises:
-            NotImplementedError: If the batch file encoding is not supported.
         """
-        file: GzipFile | t.IO
         storage = self.batch_config.storage if self.batch_config else None
+        reader = BaseBatchReader.from_encoding(encoding)
 
         for path in files:
             head, tail = StorageTarget.split_url(path)
             file_storage = storage or StorageTarget.from_url(head)
 
-            if encoding.format == BatchFileFormat.JSONL:
-                with file_storage.open(tail, mode="rb") as file:
-                    if encoding.compression == "gzip":
-                        with gzip_open(file) as context_file:
-                            context = {
-                                "records": [
-                                    deserialize_json(line) for line in context_file
-                                ]
-                            }
-                    else:
-                        context = {"records": [deserialize_json(line) for line in file]}
+            with file_storage.open(tail, mode="rb") as file:
+                records = iter(reader.read(file))
+                while chunk := list(itertools.islice(records, self.max_size)):
+                    context = {"records": chunk}
                     count = self.process_batch(context)
                     self.tally_record_written(
                         count  # Only when count is not None
                         if count is not None
-                        else len(context["records"])
+                        else len(chunk)
                     )
-            elif (
-                importlib.util.find_spec("pyarrow")
-                and encoding.format == BatchFileFormat.PARQUET
-            ):
-                import pyarrow.parquet as pq  # noqa: PLC0415
-
-                with file_storage.open(tail, mode="rb") as file:
-                    table = pq.read_table(file)
-                    context = {"records": table.to_pylist()}
-                    count = self.process_batch(context)
-                    self.tally_record_written(
-                        count  # Only when count is not None
-                        if count is not None
-                        else len(context["records"])
-                    )
-            else:
-                msg = f"Unsupported batch encoding format: {encoding.format}"
-                raise NotImplementedError(msg)

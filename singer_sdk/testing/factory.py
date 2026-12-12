@@ -314,8 +314,7 @@ class TargetTestClassFactory:
             suites.append(target_tests)
 
         # set default values
-        if "parse_env_config" not in kwargs:
-            kwargs["parse_env_config"] = True
+        kwargs.setdefault("parse_env_config", True)
 
         empty_test_class = self._get_empty_test_class(
             target_class=self.target_class,
