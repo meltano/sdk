@@ -475,3 +475,108 @@ def test_flatten_record_with_custom_separator():
         "key_2.key_4": '{"key_5":1,"key_6":["a","b"]}',
     }
     assert expected == result
+
+
+_REQUIRED_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string"},
+        "repo": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string"},
+                "owner": {
+                    "type": "object",
+                    "properties": {"login": {"type": "string"}},
+                    "required": ["login"],
+                },
+                "note": {"type": "string"},
+            },
+            "required": ["url", "owner"],
+        },
+    },
+    "required": ["id", "repo"],
+}
+
+
+@pytest.mark.parametrize(
+    "max_level, expected_required",
+    [
+        pytest.param(0, ["id", "repo"], id="nothing flattened keeps the list"),
+        pytest.param(1, ["id", "repo__url", "repo__owner"], id="one level"),
+        pytest.param(
+            2,
+            ["id", "repo__url", "repo__owner__login"],
+            id="two levels reach the nested required key",
+        ),
+    ],
+)
+def test_flatten_schema_required(max_level: int, expected_required: list[str]):
+    """Flattened parents leave `required`, their required children join it."""
+    flat = flatten_schema(_REQUIRED_SCHEMA, max_level=max_level)
+    assert flat["required"] == expected_required
+    assert set(flat["required"]) <= set(flat["properties"])
+
+
+def test_flatten_schema_required_validates_flattened_record():
+    """A record that is valid before flattening is valid after flattening."""
+    jsonschema = pytest.importorskip("jsonschema")
+    record = {"id": "a", "repo": {"url": "u", "owner": {"login": "l"}}}
+    flat = flatten_schema(_REQUIRED_SCHEMA, max_level=2)
+    flat_record = flatten_record(record, flat, max_level=2)
+    jsonschema.validate(flat_record, flat)
+
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"id": "a", "repo__owner__login": "l"}, flat)
+
+
+def test_flatten_schema_optional_parent_adds_no_required_children():
+    schema = {
+        "type": "object",
+        "properties": {
+            "id": {"type": "string"},
+            "repo": {
+                "type": "object",
+                "properties": {"url": {"type": "string"}},
+                "required": ["url"],
+            },
+        },
+        "required": ["id"],
+    }
+    assert flatten_schema(schema, max_level=1)["required"] == ["id"]
+
+
+def test_flatten_schema_nullable_parent_adds_no_required_children():
+    schema = {
+        "type": "object",
+        "properties": {
+            "repo": {
+                "type": ["object", "null"],
+                "properties": {"url": {"type": "string"}},
+                "required": ["url"],
+            },
+        },
+        "required": ["repo"],
+    }
+    assert "required" not in flatten_schema(schema, max_level=1)
+
+
+def test_flatten_schema_required_is_dropped_when_empty():
+    schema = {
+        "type": "object",
+        "properties": {
+            "repo": {"type": "object", "properties": {"url": {"type": "string"}}},
+        },
+        "required": ["repo"],
+    }
+    assert "required" not in flatten_schema(schema, max_level=1)
+
+
+def test_flatten_schema_required_keeps_untouched_schema_without_required():
+    schema = {"type": "object", "properties": {"id": {"type": "string"}}}
+    assert "required" not in flatten_schema(schema, max_level=1)
+
+
+def test_flatten_schema_required_with_custom_separator():
+    flat = flatten_schema(_REQUIRED_SCHEMA, max_level=2, separator=".")
+    assert flat["required"] == ["id", "repo.url", "repo.owner.login"]
