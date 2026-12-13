@@ -33,9 +33,14 @@ def test_constructor_path_warnings(tap_class: type[Tap], tmp_path: Path, as_list
     with pytest.warns(SingerSDKDeprecationWarning) as caught:
         tap_class(config=[config] if as_list else config, catalog=catalog, state=state)
 
-    assert len(caught) == 3
+    deprecations = [
+        warning
+        for warning in caught
+        if issubclass(warning.category, SingerSDKDeprecationWarning)
+    ]
+    assert len(deprecations) == 3
     link = "code_samples.html#loading-plugin-inputs-from-files"
-    for warning in caught:
+    for warning in deprecations:
         assert link in str(warning.message)
 
 
