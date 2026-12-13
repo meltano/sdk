@@ -83,6 +83,11 @@ if t.TYPE_CHECKING:
 
 DEFAULT_LOG_LEVEL = "INFO"
 
+_CONSTRUCTOR_INPUTS_URL = (
+    "https://sdk.meltano.com/en/latest/code_samples.html"
+    "#loading-plugin-inputs-from-files"
+)
+
 JSONSchemaValidator = extend_validator_with_defaults(DEFAULT_JSONSCHEMA_VALIDATOR)
 
 
@@ -282,7 +287,7 @@ class PluginBase(abc.ABC):  # noqa: PLR0904
             config_dict = read_json_file(config)
             warnings.warn(
                 "Passing a config file path is deprecated. Please pass the config "
-                "as a dictionary instead.",
+                f"as a dictionary instead. See {_CONSTRUCTOR_INPUTS_URL}",
                 SingerSDKDeprecationWarning,
                 stacklevel=2,
             )
@@ -294,7 +299,7 @@ class PluginBase(abc.ABC):  # noqa: PLR0904
                 config_dict.update(read_json_file(config_path))
             warnings.warn(
                 "Passing a list of config file paths is deprecated. Please pass the "
-                "config as a dictionary instead.",
+                f"config as a dictionary instead. See {_CONSTRUCTOR_INPUTS_URL}",
                 SingerSDKDeprecationWarning,
                 stacklevel=2,
             )
