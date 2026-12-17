@@ -12,6 +12,7 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 import pytest
+from click.testing import CliRunner
 
 from singer_sdk.exceptions import (
     MissingKeyPropertiesError,
@@ -299,18 +300,18 @@ def test_target_write_state():
 
 
 @pytest.mark.parametrize(
-    "config,expected",
+    "state_id,expected",
     [
         pytest.param(
-            {"state_id": "dev:tap-users-to-target-mock"},
+            "dev:tap-users-to-target-mock",
             [("dev:tap-users-to-target-mock", {"bookmarks": {"users": {"id": 1}}}, 1)],
             id="state-id",
         ),
-        pytest.param({}, [], id="no-state-id"),
+        pytest.param(None, [], id="no-state-id"),
     ],
 )
 def test_target_writes_state_to_destination_after_drain(
-    config: dict,
+    state_id: str | None,
     expected: list[tuple[str, dict, int]],
 ):
     class StateTarget(TargetMock):
@@ -339,8 +340,25 @@ def test_target_writes_state_to_destination_after_drain(
         {"type": "RECORD", "stream": "users", "record": {"id": 1}},
         {"type": "STATE", "value": {"bookmarks": {"users": {"id": 1}}}},
     ]
-    target = StateTarget(config=config)
+    target = StateTarget(config={}, state_id=state_id)
     with redirect_stdout(io.StringIO()):
         target.listen(io.StringIO("".join(f"{json.dumps(m)}\n" for m in messages)))
 
     assert target.destination_states == expected
+
+
+@pytest.mark.parametrize(
+    "target_class,has_option",
+    [
+        pytest.param(TargetMock, False, id="target"),
+        pytest.param(SQLTargetMock, True, id="sql-target"),
+    ],
+)
+def test_state_options_need_state_capability(
+    target_class: type[TargetMock | SQLTargetMock],
+    has_option: bool,
+):
+    result = CliRunner().invoke(target_class.cli, ["--help"])
+
+    assert ("--state-id" in result.output) is has_option
+    assert ("--state-namespace" in result.output) is has_option
