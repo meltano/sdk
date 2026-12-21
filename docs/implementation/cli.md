@@ -24,6 +24,11 @@ This page describes how SDK-based taps and targets can be invoked via the comman
     - [`--discover`](#--discover)
   - [Target-Specific CLI Options](#target-specific-cli-options)
     - [`--input`](#--input)
+    - [State Options](#state-options)
+      - [`--state-id`](#--state-id)
+      - [`--state-namespace`](#--state-namespace)
+      - [`--read-state`](#--read-state)
+      - [`--write-state`](#--write-state)
 
 ## Common CLI Options
 
@@ -120,3 +125,25 @@ Runs the tap in discovery mode and then exits without syncing any data.
 Specifies that the target should read messages from a file instead of reading its data from `STDIN`.
 
 This option is helpful in testing scenarios where you want to invoke the target directly without repeatedly re-invoking the tap.
+
+### State Options
+
+Targets that declare the [`state` capability](singer_sdk.helpers.capabilities.PluginCapabilities.STATE), such as SQL targets, also accept the options below. The [SQL target guide](../guides/sql-target.md#write-state-to-the-destination) describes how a SQL target stores the states.
+
+#### `--state-id`
+
+Stores the latest state in the destination after each drain, as the state of this ID. The target skips an empty state, so a load never deletes a stored state.
+
+#### `--state-namespace`
+
+Sets the namespace in the destination that holds the states, such as a database schema. The default is the plugin namespace.
+
+#### `--read-state`
+
+Prints all stored states as a JSON object that maps each state ID to its state, then exits without a load. It prints `{}` when no state is stored.
+
+#### `--write-state`
+
+Reads a JSON file that maps each state ID to its state, writes each state to the destination, then exits without a load. An empty state, such as `{"dev:tap-x-to-target-y": {}}`, deletes the stored state of that ID.
+
+`--read-state` and `--write-state` cannot be used together, and both ignore `--state-id`.
