@@ -136,7 +136,7 @@ Stores the latest state in the destination after each drain, as the state of thi
 
 #### `--state-namespace`
 
-Sets the namespace in the destination that holds the states, such as a database schema. The default is the plugin namespace.
+Sets the namespace in the destination that holds the states, such as a database schema. SQL targets default to the plugin namespace.
 
 #### `--read-state`
 
