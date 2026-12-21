@@ -101,6 +101,8 @@ class Target(BaseSingerReader, abc.ABC):
         validate_config: bool = True,
         setup_mapper: bool = True,
         message_reader: GenericSingerReader | None = None,
+        state_id: str | None = None,
+        state_namespace: str | None = None,
     ) -> None:
         """Initialize the target.
 
@@ -113,6 +115,10 @@ class Target(BaseSingerReader, abc.ABC):
             validate_config: True to require validation of config settings.
             setup_mapper: True to setup the mapper. Set to False if you want to
             message_reader: The message reader to use for reading messages.
+            state_id: The ID of the state that the target writes to the destination
+                after each drain.
+            state_namespace: The namespace in the destination that holds the state,
+                such as a database schema.
         """
         super().__init__(
             config=config,
@@ -121,6 +127,8 @@ class Target(BaseSingerReader, abc.ABC):
             message_reader=message_reader,
         )
 
+        self.state_id = state_id
+        self.state_namespace = state_namespace
         self._latest_state: dict[str, dict] | None = None
         self._drained_state: dict[str, dict] = {}
         self._sinks_active: dict[str, Sink] = {}
@@ -539,8 +547,8 @@ class Target(BaseSingerReader, abc.ABC):
                 sink._clean_up()  # ruff:ignore[private-member-access]
 
         if self._latest_state:
-            if state_id := self.config.get("state_id"):
-                self.write_state(state_id, copy.deepcopy(self._latest_state))
+            if self.state_id is not None:
+                self.write_state(self.state_id, copy.deepcopy(self._latest_state))
             self._write_state_message(copy.deepcopy(self._latest_state))
 
         self._reset_max_record_age()
@@ -577,13 +585,13 @@ class Target(BaseSingerReader, abc.ABC):
     def write_state(self, state_id: str, state: dict) -> None:
         """Write the state to the destination.
 
-        When the ``state_id`` setting is set, the target calls this method after
-        all sinks drain, and before it emits the state to stdout. The default
+        When the target runs with ``--state-id``, it calls this method after all
+        sinks drain, and before it emits the state to stdout. The default
         implementation does nothing. Override it in a target that declares
         :attr:`~singer_sdk.helpers.capabilities.PluginCapabilities.STATE`.
 
         Args:
-            state_id: The ID of the state, from the ``state_id`` setting.
+            state_id: The ID of the state, from ``--state-id``.
             state: The latest state, which is safe to persist because all
                 records that it covers are drained.
         """
@@ -637,6 +645,8 @@ class Target(BaseSingerReader, abc.ABC):
         about_format: str | None = None,
         config: _ConfigInput | None = None,
         file_input: t.IO[str] | None = None,
+        state_id: str | None = None,
+        state_namespace: str | None = None,
     ) -> None:  # ty:ignore[incompatible-method-override]
         """Invoke the target.
 
@@ -646,6 +656,8 @@ class Target(BaseSingerReader, abc.ABC):
             config: Configuration file location or 'ENV' to use environment
                 variables. Accepts multiple inputs as a tuple.
             file_input: Optional file to read input from.
+            state_id: The ID of the state that a load writes to the destination.
+            state_namespace: The namespace in the destination that holds the state.
         """
         super().invoke(about=about, about_format=about_format)
         cls.print_version(print_fn=cls.logger.info)
@@ -656,6 +668,8 @@ class Target(BaseSingerReader, abc.ABC):
             validate_config=True,
             parse_env_config=config.parse_env,
         )
+        target.state_id = state_id
+        target.state_namespace = state_namespace
         target.listen(file_input)
 
     @classmethod
@@ -677,6 +691,24 @@ class Target(BaseSingerReader, abc.ABC):
                 ),
             ],
         )
+        if PluginCapabilities.STATE in cls.capabilities:
+            command.params.extend([
+                click.Option(
+                    ["--state-id"],
+                    help=(
+                        "The ID of the state in the destination. A load writes "
+                        "the latest state as the state of this ID after each "
+                        "drain."
+                    ),
+                ),
+                click.Option(
+                    ["--state-namespace"],
+                    help=(
+                        "The namespace in the destination that holds the state, "
+                        "such as a database schema."
+                    ),
+                ),
+            ])
 
         return command
 
