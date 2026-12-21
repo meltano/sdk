@@ -1,4 +1,4 @@
 griffecli~=2.2
 nox==2026.10.20
-prek==0.6.0
+prek==0.6.1
 twine==7.0.0
