@@ -1014,6 +1014,44 @@ def test_sqlite_target_write_state(tmp_path: Path):
     assert rows == [("prod:users", '{"bookmarks":{"users":{"id":1}}}')]
 
 
+def test_sqlite_target_merge_state(tmp_path: Path):
+    """Test that a merge load keeps the bookmarks of the streams that it skips."""
+    db_path = tmp_path / "target.sqlite"
+    config = {"path_to_db": str(db_path)}
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(config))
+    input_path = tmp_path / "input.jsonl"
+    state = {"bookmarks": {"users": {"id": 2}}}
+    input_path.write_text(json.dumps({"type": "STATE", "value": state}))
+    SQLiteTarget(config=config, state_namespace="main").write_state(
+        "dev:tap-to-target",
+        {"bookmarks": {"orders": {"id": 5}, "users": {"id": 1}}},
+    )
+
+    result = CliRunner().invoke(
+        SQLiteTarget.cli,
+        [
+            "--config",
+            str(config_path),
+            "--input",
+            str(input_path),
+            "--state-id",
+            "dev:tap-to-target",
+            "--state-namespace",
+            "main",
+            "--merge-state",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == state
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute("SELECT state_id, state FROM state").fetchall()
+    assert rows == [
+        ("dev:tap-to-target", '{"bookmarks":{"orders":{"id":5},"users":{"id":2}}}'),
+    ]
+
+
 class _TargetWithOwnInit(SQLiteTarget):
     def __init__(
         self,

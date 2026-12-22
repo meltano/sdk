@@ -29,6 +29,7 @@ This page describes how SDK-based taps and targets can be invoked via the comman
       - [`--state-namespace`](#--state-namespace)
       - [`--read-state`](#--read-state)
       - [`--write-state`](#--write-state)
+      - [`--merge-state`](#--merge-state)
 
 ## Common CLI Options
 
@@ -147,3 +148,7 @@ Prints all stored states as a JSON object that maps each state ID to its state, 
 Reads a JSON file that maps each state ID to its state, writes each state to the destination, then exits without a load. An empty state, such as `{"dev:tap-x-to-target-y": {}}`, deletes the stored state of that ID.
 
 `--read-state` and `--write-state` cannot be used together, and both ignore `--state-id`.
+
+#### `--merge-state`
+
+Merges the latest state onto the state that the destination held for `--state-id` before the load, instead of replacing it. Objects merge key by key, and any other value replaces the stored value. Use it for a load that syncs only some streams, so that the stored bookmarks of the other streams stay. The target still emits the latest state to stdout, unmerged. It needs `--state-id`.

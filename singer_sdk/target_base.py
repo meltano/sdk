@@ -65,6 +65,27 @@ if t.TYPE_CHECKING:
 _MAX_PARALLELISM = 8
 
 
+def _merge_state(stored: dict, new: dict) -> dict:
+    """Merge a new state onto a stored state, in place.
+
+    Objects merge key by key. Any other value of the new state replaces the stored
+    value.
+
+    Args:
+        stored: The stored state, which this function changes.
+        new: The new state.
+
+    Returns:
+        The stored state, with the new state merged onto it.
+    """
+    for key, value in new.items():
+        if isinstance(value, dict) and isinstance(stored.get(key), dict):
+            _merge_state(stored[key], value)
+        else:
+            stored[key] = value
+    return stored
+
+
 class Target(BaseSingerReader, abc.ABC):
     """Abstract base class for targets.
 
@@ -103,6 +124,7 @@ class Target(BaseSingerReader, abc.ABC):
         message_reader: GenericSingerReader | None = None,
         state_id: str | None = None,
         state_namespace: str | None = None,
+        merge_state: bool = False,
     ) -> None:
         """Initialize the target.
 
@@ -119,6 +141,8 @@ class Target(BaseSingerReader, abc.ABC):
                 after each drain.
             state_namespace: The namespace in the destination that holds the state,
                 such as a database schema.
+            merge_state: Whether the target merges the latest state onto the state
+                of ``state_id`` that the destination held before the load.
         """
         super().__init__(
             config=config,
@@ -129,7 +153,9 @@ class Target(BaseSingerReader, abc.ABC):
 
         self.state_id = state_id
         self.state_namespace = state_namespace
+        self.merge_state = merge_state
         self._latest_state: dict[str, dict] | None = None
+        self._stored_state: dict | None = None
         self._drained_state: dict[str, dict] = {}
         self._sinks_active: dict[str, Sink] = {}
         self._sinks_to_clear: list[Sink] = []
@@ -548,7 +574,12 @@ class Target(BaseSingerReader, abc.ABC):
 
         if self._latest_state:
             if self.state_id is not None:
-                self.write_state(self.state_id, copy.deepcopy(self._latest_state))
+                state = copy.deepcopy(self._latest_state)
+                if self.merge_state:
+                    if self._stored_state is None:
+                        self._stored_state = self.read_state().get(self.state_id, {})
+                    state = _merge_state(copy.deepcopy(self._stored_state), state)
+                self.write_state(self.state_id, state)
             self._write_state_message(copy.deepcopy(self._latest_state))
 
         self._reset_max_record_age()
@@ -600,7 +631,10 @@ class Target(BaseSingerReader, abc.ABC):
 
         When the target runs with ``--state-id``, it calls this method after all
         sinks drain, and before it emits the state to stdout. A load skips an empty
-        state. With ``--write-state``, it calls this method once for each state in
+        state. With ``--merge-state``, the state is the latest state merged onto the
+        state of the ID that :meth:`read_state` returned before the first write:
+        objects merge key by key, and any other value replaces the stored value.
+        With ``--write-state``, it calls this method once for each state in
         the file, and an empty state deletes the state of the ID. The default
         implementation does nothing. Override it in a target that declares
         :attr:`~singer_sdk.helpers.capabilities.PluginCapabilities.STATE`.
@@ -664,6 +698,7 @@ class Target(BaseSingerReader, abc.ABC):
         state_namespace: str | None = None,
         read_state: bool = False,
         write_state: t.IO[str] | None = None,
+        merge_state: bool = False,
     ) -> None:  # ty:ignore[incompatible-method-override]
         """Invoke the target.
 
@@ -678,12 +713,18 @@ class Target(BaseSingerReader, abc.ABC):
             read_state: Print the states from the destination instead of a load.
             write_state: A file that maps state IDs to the states to write to the
                 destination instead of a load.
+            merge_state: Merge the latest state of a load onto the stored state of
+                ``state_id``.
 
         Raises:
-            UsageError: If ``--read-state`` and ``--write-state`` are used together.
+            UsageError: If ``--read-state`` and ``--write-state`` are used together,
+                or if ``--merge-state`` is used without ``--state-id``.
         """
         if read_state and write_state is not None:
             msg = "--read-state and --write-state cannot be used together."
+            raise click.UsageError(msg)
+        if merge_state and state_id is None:
+            msg = "--merge-state needs --state-id."
             raise click.UsageError(msg)
 
         super().invoke(about=about, about_format=about_format)
@@ -697,6 +738,7 @@ class Target(BaseSingerReader, abc.ABC):
         )
         target.state_id = state_id
         target.state_namespace = state_namespace
+        target.merge_state = merge_state
         if read_state:
             click.echo(serialize_json(target.read_state()))
             return
@@ -759,6 +801,15 @@ class Target(BaseSingerReader, abc.ABC):
                         "Write the states in this JSON file, which maps each "
                         "state ID to its state, then exit without a load. An "
                         "empty state deletes the state of its ID."
+                    ),
+                ),
+                click.Option(
+                    ["--merge-state"],
+                    is_flag=True,
+                    help=(
+                        "Merge the latest state of a load onto the state that the "
+                        "destination held for --state-id before the load, instead "
+                        "of replacing it."
                     ),
                 ),
             ])

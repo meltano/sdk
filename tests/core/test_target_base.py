@@ -355,6 +355,60 @@ def test_target_writes_state_to_destination_after_drain(
     assert target.destination_states == expected
 
 
+def test_target_merges_state_onto_state_stored_before_load():
+    stored = {"bookmarks": {"orders": {"id": 5}, "users": {"id": 0}}}
+    first = {"bookmarks": {"users": {"id": 1}}, "currently_syncing": "users"}
+    second = {"bookmarks": {"users": {"id": 2}}}
+
+    class StateTarget(TargetMock):
+        capabilities: t.ClassVar[list[CapabilitiesEnum]] = [
+            *TargetMock.capabilities,
+            PluginCapabilities.STATE,
+        ]
+        _MAX_RECORD_AGE_IN_MINUTES = -1
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.destination = {"dev": copy.deepcopy(stored)}
+            self.destination_states: list[dict] = []
+
+        @override
+        def read_state(self) -> dict[str, dict]:
+            return copy.deepcopy(self.destination)
+
+        @override
+        def write_state(self, state_id: str, state: dict) -> None:
+            self.destination[state_id] = state
+            self.destination_states.append(state)
+
+    messages = [
+        {
+            "type": "SCHEMA",
+            "stream": "users",
+            "schema": {"properties": {"id": {"type": "integer"}}},
+            "key_properties": ["id"],
+        },
+        {"type": "STATE", "value": first},
+        {"type": "RECORD", "stream": "users", "record": {"id": 1}},
+        {"type": "STATE", "value": second},
+        {"type": "RECORD", "stream": "users", "record": {"id": 2}},
+    ]
+    target = StateTarget(config={}, state_id="dev", merge_state=True)
+    with redirect_stdout(io.StringIO()):
+        target.listen(io.StringIO("".join(f"{json.dumps(m)}\n" for m in messages)))
+
+    merged_second = {"bookmarks": {"orders": {"id": 5}, "users": {"id": 2}}}
+    assert target.destination_states == [
+        {
+            "bookmarks": {"orders": {"id": 5}, "users": {"id": 1}},
+            "currently_syncing": "users",
+        },
+        merged_second,
+        merged_second,
+    ]
+    assert target.state_messages_written == [first, second, second]
+
+
 def test_target_reads_no_state_by_default():
     assert TargetMock(config={}).read_state() == {}
 
@@ -376,6 +430,7 @@ def test_state_options_need_state_capability(
     assert ("--state-namespace" in result.output) is has_option
     assert ("--read-state" in result.output) is has_option
     assert ("--write-state" in result.output) is has_option
+    assert ("--merge-state" in result.output) is has_option
 
 
 def test_read_and_write_state_options_are_exclusive():
@@ -385,3 +440,10 @@ def test_read_and_write_state_options_are_exclusive():
 
     assert result.exit_code == 2
     assert "cannot be used together" in result.output
+
+
+def test_merge_state_option_needs_state_id():
+    result = CliRunner().invoke(SQLTargetMock.cli, ["--merge-state"])
+
+    assert result.exit_code == 2
+    assert "--merge-state needs --state-id" in result.output

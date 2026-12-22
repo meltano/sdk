@@ -137,4 +137,6 @@ To print the stored states, run the target with `--read-state`. It prints a JSON
 
 To set states without a load, run the target with `--write-state PATH`. The file is a JSON object that maps each state ID to its state, such as `{"dev:tap-x-to-target-y": {"bookmarks": {}}}`. An empty state, such as `{"dev:tap-x-to-target-y": {}}`, deletes the state of that state ID. A load skips an empty state, so only this mode deletes a state.
 
+With `--merge-state`, the target merges the latest state onto the state that the table held for the state ID before the load. Objects merge key by key, and any other value replaces the stored value. A load that syncs only some streams then keeps the bookmarks of the other streams.
+
 For a different layout, override `write_state` and `read_state`.
