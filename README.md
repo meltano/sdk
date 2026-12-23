@@ -1,11 +1,5 @@
 <h1 align="center">Meltano Singer SDK</h1>
 
-<!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
-
-[![All Contributors](https://img.shields.io/badge/all_contributors-2-orange.svg?style=flat-square)](#contributors-)
-
-<!-- ALL-CONTRIBUTORS-BADGE:END -->
-
 <h3 align="center">
 The Tap and Target SDKs are the fastest way to build custom data extractors and loaders!
 Taps and targets built on the SDK are automatically compliant with the
@@ -45,6 +39,9 @@ ______________________________________________________________________
   </a>
   <a href="https://github.com/astral-sh/uv">
    <img alt="uv" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json&labelColor=471E80&color=110B1E"/>
+  </a>
+  <a href="https://github.com/meltano/sdk/blob/main/CONTRIBUTORS.md">
+    <img alt="All Contributors" src="https://img.shields.io/github/all-contributors/meltano/sdk?label=All%20Contributors&labelColor=471E80&color=110B1E"/>
   </a>
 </div>
 
@@ -95,30 +92,3 @@ If you want to get started with Meltano, we suggest you:
 1. Follow the checklist in the PR description.
 
 1. Publish a new release [using the GitHub web UI](https://github.com/meltano/sdk/releases/new).
-
-## Contributors ✨
-
-Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/en/reference/emoji-key/)):
-
-<!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
-
-<!-- prettier-ignore-start -->
-
-<!-- markdownlint-disable -->
-
-<table>
-  <tbody>
-    <tr>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/Nazib65"><img src="https://avatars.githubusercontent.com/u/169402788?v=4&size=100" width="100px" height="100px" alt="Nazib Irfan Khan"/><br /><sub><b>Nazib Irfan Khan</b></sub></a><br /><a href="https://github.com/meltano/sdk/commits?author=Nazib65" title="Code">💻</a></td>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/cheese-and-cod"><img src="https://avatars.githubusercontent.com/u/71440115?v=4&size=100" width="100px" height="100px" alt="cheese and cod"/><br /><sub><b>cheese and cod</b></sub></a><br /><a href="https://github.com/meltano/sdk/commits?author=cheese-and-cod" title="Code">💻</a></td>
-    </tr>
-  </tbody>
-</table>
-
-<!-- markdownlint-restore -->
-
-<!-- prettier-ignore-end -->
-
-<!-- ALL-CONTRIBUTORS-LIST:END -->
-
-This project follows the [all-contributors](https://github.com/all-contributors/all-contributors) specification. Contributions of any kind welcome!
