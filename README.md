@@ -40,6 +40,9 @@ ______________________________________________________________________
   <a href="https://github.com/astral-sh/uv">
    <img alt="uv" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json&labelColor=471E80&color=110B1E"/>
   </a>
+  <a href="https://github.com/meltano/sdk/blob/main/CONTRIBUTORS.md">
+    <img alt="All Contributors" src="https://img.shields.io/github/all-contributors/meltano/sdk?label=All%20Contributors&labelColor=471E80&color=110B1E"/>
+  </a>
 </div>
 
 ______________________________________________________________________
