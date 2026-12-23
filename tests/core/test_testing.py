@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from singer_sdk import Stream, Tap
+from singer_sdk.testing import get_tap_test_class
 from singer_sdk.testing.factory import BaseTestClass
 
 
@@ -41,3 +43,30 @@ def test_test_class_mro():
     assert PluginTestClass.params == {"x": 1}
     assert AnotherPluginTestClass.params == {"x": 2, "y": 3}
     assert SubPluginTestClass.params == {"x": 1}
+
+
+def test_deselected_streams_are_skipped_by_stream_tests():
+    """Streams that are not selected emit no records, so they get no tests."""
+    json_schema = {"type": "object", "properties": {"id": {"type": "integer"}}}
+
+    class SelectedStream(Stream):
+        name = "selected"
+        schema = json_schema
+
+        def get_records(self, context):  # noqa: ARG002
+            yield {"id": 1}
+
+    class DeselectedStream(SelectedStream):
+        name = "deselected"
+        selected_by_default = False
+
+    class MyTap(Tap):
+        name = "tap-test"
+
+        def discover_streams(self):
+            return [SelectedStream(self), DeselectedStream(self)]
+
+    test_class = get_tap_test_class(MyTap, config={})
+    ids = [param.id for params in test_class.params.values() for param in params]
+    assert ids
+    assert all(i.split(".")[0] == "selected" for i in ids)
