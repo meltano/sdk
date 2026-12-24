@@ -101,6 +101,15 @@ def test_target_about_info():
     assert "batch_size_rows" in about.settings["properties"]
 
 
+def test_target_accepts_batch_config():
+    batch_config = {
+        "encoding": {"format": "jsonl", "compression": "gzip"},
+        "storage": {"root": "file:///tmp/batches", "prefix": "test-"},
+    }
+    target = TargetMock(config={"batch_config": batch_config}, validate_config=True)
+    assert target.config["batch_config"] == batch_config
+
+
 def test_sql_get_sink():
     input_schema_1 = {
         "properties": {
