@@ -295,7 +295,8 @@ def _target_batch_config() -> dict[str, t.Any]:
             "batch_config",
             title="Target BATCH Configuration",
             description="Configuration for consuming BATCH messages.",
-            wrapped=ObjectType(additional_properties=False),
+            # A sink can override `batch_config` to read its own settings.
+            wrapped=ObjectType(),
         ),
     ).to_dict()
 
