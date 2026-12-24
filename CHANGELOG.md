@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#3914](https://github.com/meltano/sdk/issues/3914) Accept `batch_config` in targets that declare the `BATCH` capability
 - [#3896](https://github.com/meltano/sdk/issues/3896) Keep every cost domain in the REST stream sync cost total
 - [#3884](https://github.com/meltano/sdk/issues/3884) Reject duplicate stream names during discovery -- _**Thanks @cheese-and-cod!**_
-- [#3864](https://github.com/meltano/sdk/issues/3864) Update minor and patch updates to python dependencies
+- [#3864](https://github.com/meltano/sdk/issues/3864) Update minor and patch updates to Python dependencies
 - [#3839](https://github.com/meltano/sdk/issues/3839) Stop Python EOL warnings from failing the tests of a new tap or target
 - [#3833](https://github.com/meltano/sdk/issues/3833) Fill in config defaults before checking required settings, regardless of JSON schema keyword order
 - [#3822](https://github.com/meltano/sdk/issues/3822) Close runner-owned target input files after synchronization
@@ -70,7 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#3046](https://github.com/meltano/sdk/issues/3046) Preserve full schema for unselected catalog streams
 - [#3697](https://github.com/meltano/sdk/issues/3697) Make the `Sink.clean_up()` method a no-op by default
 - [#3676](https://github.com/meltano/sdk/issues/3676) Convert class-scoped fixtures in built-in integration tests into `@classmethod`s
-- [#3663](https://github.com/meltano/sdk/issues/3663) Ensure filesystem write transaction in closed in file-based taps
+- [#3663](https://github.com/meltano/sdk/issues/3663) Ensure filesystem write transaction is closed in file-based taps
 - [#3660](https://github.com/meltano/sdk/issues/3660) Enforce `@override` decorator via ty
 - [#3658](https://github.com/meltano/sdk/issues/3658) Remove `TapCapabilities.ACTIVATE_VERSION` in favor of `PluginCapabilities.ACTIVATE_VERSION`
 - [#3653](https://github.com/meltano/sdk/issues/3653) Update SQL tap and target templates to use `Mapping` instead of `dict` to annotate the read-only config object
@@ -88,7 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#3806](https://github.com/meltano/sdk/issues/3806) Align config schema generation for file-based taps with other plugin bases
 - [#3784](https://github.com/meltano/sdk/issues/3784) Specify version when `singer_sdk.typing.to_jsonschema_type` and `singer_sdk.typing.to_sql_type` will be removed
 - [#3766](https://github.com/meltano/sdk/issues/3766) Standardize the type annotation of "primary keys" / "key properties" across the codebase
-- [#3764](https://github.com/meltano/sdk/issues/3764) Update singerlib catalog classes type annotations to accept a more generic mapping type instead of `dict`
+- [#3764](https://github.com/meltano/sdk/issues/3764) Update `singerlib` catalog classes' type annotations to accept a more generic mapping type instead of `dict`
 - [#3755](https://github.com/meltano/sdk/issues/3755) Remove automatic repr from catalog dataclasses
 - [#3754](https://github.com/meltano/sdk/issues/3754) Make the `MetadataMapping.__getitem__` key param positional-only
 - [#3753](https://github.com/meltano/sdk/issues/3753) Make the constructors of low-level Singer metadata classes keyword-only
@@ -97,7 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#3705](https://github.com/meltano/sdk/issues/3705) Improve typing of `MetadataMapping.root`
 - Apply missing `@override` decorators to the codebase
 - [#3648](https://github.com/meltano/sdk/issues/3648) Annotate `config` as an immutable mapping in more places
-- [#3636](https://github.com/meltano/sdk/issues/3636) Improve type narrowing for null streamp map expressions
+- [#3636](https://github.com/meltano/sdk/issues/3636) Improve type narrowing for null stream map expressions
 - [#3635](https://github.com/meltano/sdk/issues/3635) Make the `tests` attribute of `SingerTestSuite` for built-in integration tests a covariant type
 - [#3634](https://github.com/meltano/sdk/issues/3634) Fix some types in stream map expression evaluation
 
