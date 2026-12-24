@@ -5,6 +5,115 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.55.0 (2026-12-24)
+
+### ✨ New
+
+- [#3883](https://github.com/meltano/sdk/issues/3883) Print the stored states with `--read-state`
+- [#3887](https://github.com/meltano/sdk/issues/3887) Set and delete stored states with `--write-state`
+- [#3890](https://github.com/meltano/sdk/issues/3890) Set the state ID and namespace with command-line options
+- [#3672](https://github.com/meltano/sdk/issues/3672) Respect the `Retry-After` header in the default REST backoff -- _**Thanks @Nazib65!**_
+- [#3866](https://github.com/meltano/sdk/issues/3866) Store state in the destination
+- [#3842](https://github.com/meltano/sdk/issues/3842) Log warnings as structured records via the `singer_sdk.warnings` logger
+- [#3831](https://github.com/meltano/sdk/issues/3831) Refresh OAuth access tokens shortly before they expire -- _**Thanks @visch!**_
+- [#3832](https://github.com/meltano/sdk/issues/3832) Decode Arrow's canonical JSON extension type when reading Arrow batch files
+- [#3829](https://github.com/meltano/sdk/issues/3829) Streams can yield native Arrow data for Arrow BATCH files via `Stream.get_record_batches`
+- [#3824](https://github.com/meltano/sdk/issues/3824) Targets can now read Arrow batches automatically and decode individual records from them
+- [#3779](https://github.com/meltano/sdk/issues/3779) Build config schemas from capabilities, make `batch_config` a no-op in targets, and ignore `batch_config` without `encoding` in taps
+- [#3818](https://github.com/meltano/sdk/issues/3818) Support new `START_DATE` capability that declares the `start_date` setting
+- [#3767](https://github.com/meltano/sdk/issues/3767) Use temporary directory as BATCH file storage when the default local fs root (`file://`) is configured
+- [#3726](https://github.com/meltano/sdk/issues/3726) Support Python 3.15
+- [#3762](https://github.com/meltano/sdk/issues/3762) Add a new built-in target test for string formats (`date-time`, `uuid`, etc.)
+- [#3732](https://github.com/meltano/sdk/issues/3732) Expose UUID expression helpers -- _**Thanks @AG0708!**_
+- [#3747](https://github.com/meltano/sdk/issues/3747) Emit target `record_count` metrics for written records on a best-effort basis
+- [#3696](https://github.com/meltano/sdk/issues/3696) Support Arrow IPC as a BATCH file encoding format
+- [#3680](https://github.com/meltano/sdk/issues/3680) Add `stream_name` to structured logs
+- [#3709](https://github.com/meltano/sdk/issues/3709) Add Singer message writer helpers to `singerlib`
+- [#3706](https://github.com/meltano/sdk/issues/3706) Always include core fields in catalog entry dict output
+- [#3704](https://github.com/meltano/sdk/issues/3704) Expose a new `Catalog.from_entries` to build a catalog from a list of catalog entries
+- [#3703](https://github.com/meltano/sdk/issues/3703) Allow `record_counter` without a stream and tag only provided values
+- [#3700](https://github.com/meltano/sdk/issues/3700) Add a new `AuthenticationError` exception type and raise it when OAuth token requests fail
+- [#3666](https://github.com/meltano/sdk/issues/3666) Include Python exception notes in structured logging output
+- [#3659](https://github.com/meltano/sdk/issues/3659) Report all record validation errors instead of only the first -- _**Thanks @Lemonnycodes!**_
+- [#3657](https://github.com/meltano/sdk/issues/3657) Expose `emit_activate_version_messages` as a built-in tap setting
+- [#3639](https://github.com/meltano/sdk/issues/3639) Always retry HTTP 429 errors, regardless of the `extra_retry_statuses` value
+- [#3644](https://github.com/meltano/sdk/issues/3644) Allow target implementations to completely control how new Sink instances are created
+
+### 🐛 Fixes
+
+- [#3914](https://github.com/meltano/sdk/issues/3914) Accept `batch_config` in targets that declare the `BATCH` capability
+- [#3896](https://github.com/meltano/sdk/issues/3896) Keep every cost domain in the REST stream sync cost total
+- [#3884](https://github.com/meltano/sdk/issues/3884) Reject duplicate stream names during discovery -- _**Thanks @cheese-and-cod!**_
+- [#3864](https://github.com/meltano/sdk/issues/3864) Update minor and patch updates to Python dependencies
+- [#3839](https://github.com/meltano/sdk/issues/3839) Stop Python EOL warnings from failing the tests of a new tap or target
+- [#3833](https://github.com/meltano/sdk/issues/3833) Fill in config defaults before checking required settings, regardless of JSON schema keyword order
+- [#3822](https://github.com/meltano/sdk/issues/3822) Close runner-owned target input files after synchronization
+- [#3819](https://github.com/meltano/sdk/issues/3819) Preserve legacy JSONPath `[*]` behavior for single/scalar objects
+- Update and make Python EOL warnings less aggressive (1 year -> 6 months)
+- [#3804](https://github.com/meltano/sdk/issues/3804) Ensure state partition context is a writable object
+- [#3799](https://github.com/meltano/sdk/issues/3799) Avoid adding parent/partitioning context for full-table child streams
+- [#3795](https://github.com/meltano/sdk/issues/3795) Restore unconditional `stream_name` field in structured logs
+- [#3788](https://github.com/meltano/sdk/issues/3788) Make target state emission robust to non-JSON-serializable values
+- [#3782](https://github.com/meltano/sdk/issues/3782) Bump simpleeval to 1.0.8
+- [#3773](https://github.com/meltano/sdk/issues/3773) Remove default storage root value from the BATCH configuration JSON schema
+- [#3769](https://github.com/meltano/sdk/issues/3769) When parsing settings from the environment, look for a `.env` starting in the current working directory so projects can find the local `.env` even when the virtualenv is not in the project tree
+- [#3749](https://github.com/meltano/sdk/issues/3749) Quiet down noisy null replication key bookmark advancement logs
+- [#3727](https://github.com/meltano/sdk/issues/3727) Retain returned OAuth refresh tokens -- _**Thanks @ryanduguid!**_
+- [#3728](https://github.com/meltano/sdk/issues/3728) Normalize single-element OpenAPI `allOf` object schemas
+- [#3721](https://github.com/meltano/sdk/issues/3721) Catch `TypeError` in addition to `ValueError` when parsing timestamps in received records
+- [#3714](https://github.com/meltano/sdk/issues/3714) Preserve other OpenAPI schema keywords when normalizing `anyOf` members
+- [#3710](https://github.com/meltano/sdk/issues/3710) Normalize nullable-only `anyOf` members in OpenAPI specs
+- [#3711](https://github.com/meltano/sdk/issues/3711) Raise EmptySchemaTypeError for empty date schema types
+- [#3708](https://github.com/meltano/sdk/issues/3708) Reuse single `time_extracted` timestamp for mapped records
+- [#3684](https://github.com/meltano/sdk/issues/3684) Surface GraphQL errors returned in the response body -- _**Thanks @Poudel-Sanskriti!**_
+- [#3698](https://github.com/meltano/sdk/issues/3698) Handle multiple cancellation/interruption signals
+- [#3046](https://github.com/meltano/sdk/issues/3046) Preserve full schema for unselected catalog streams
+- [#3697](https://github.com/meltano/sdk/issues/3697) Make the `Sink.clean_up()` method a no-op by default
+- [#3676](https://github.com/meltano/sdk/issues/3676) Convert class-scoped fixtures in built-in integration tests into `@classmethod`s
+- [#3663](https://github.com/meltano/sdk/issues/3663) Ensure filesystem write transaction is closed in file-based taps
+- [#3660](https://github.com/meltano/sdk/issues/3660) Enforce `@override` decorator via ty
+- [#3658](https://github.com/meltano/sdk/issues/3658) Remove `TapCapabilities.ACTIVATE_VERSION` in favor of `PluginCapabilities.ACTIVATE_VERSION`
+- [#3653](https://github.com/meltano/sdk/issues/3653) Update SQL tap and target templates to use `Mapping` instead of `dict` to annotate the read-only config object
+- [#3646](https://github.com/meltano/sdk/issues/3646) Avoid logging full URLs in HTTP metrics (i.e. `_LOG_REQUEST_METRIC_URLS` has no effect now)
+- [#3645](https://github.com/meltano/sdk/issues/3645) Remove noisy `context` tag from `http_request_duration` metric log
+- [#3643](https://github.com/meltano/sdk/issues/3643) Handle Python EOL warnings dynamically in template test configuration
+- [#3641](https://github.com/meltano/sdk/issues/3641) Bump minimal required Tox to 4.53 and update configuration in templates
+
+### ⚙️ Under the Hood
+
+- [#3897](https://github.com/meltano/sdk/issues/3897) Set default dict keys with `setdefault`
+- [#3843](https://github.com/meltano/sdk/issues/3843) Decode Arrow files lazily
+- [#3821](https://github.com/meltano/sdk/issues/3821) Use lazy imports on Python 3.15
+- Sort metadata keys meaningfully in generated JSON schemas
+- [#3806](https://github.com/meltano/sdk/issues/3806) Align config schema generation for file-based taps with other plugin bases
+- [#3784](https://github.com/meltano/sdk/issues/3784) Specify version when `singer_sdk.typing.to_jsonschema_type` and `singer_sdk.typing.to_sql_type` will be removed
+- [#3766](https://github.com/meltano/sdk/issues/3766) Standardize the type annotation of "primary keys" / "key properties" across the codebase
+- [#3764](https://github.com/meltano/sdk/issues/3764) Update `singerlib` catalog classes' type annotations to accept a more generic mapping type instead of `dict`
+- [#3755](https://github.com/meltano/sdk/issues/3755) Remove automatic repr from catalog dataclasses
+- [#3754](https://github.com/meltano/sdk/issues/3754) Make the `MetadataMapping.__getitem__` key param positional-only
+- [#3753](https://github.com/meltano/sdk/issues/3753) Make the constructors of low-level Singer metadata classes keyword-only
+- [#3752](https://github.com/meltano/sdk/issues/3752) Define explicit public exports for Singer SDK modules
+- [#3731](https://github.com/meltano/sdk/issues/3731) Use more idiomatic implementation for `singer_sdk.authenticators.SingletonMeta`
+- [#3705](https://github.com/meltano/sdk/issues/3705) Improve typing of `MetadataMapping.root`
+- Apply missing `@override` decorators to the codebase
+- [#3648](https://github.com/meltano/sdk/issues/3648) Annotate `config` as an immutable mapping in more places
+- [#3636](https://github.com/meltano/sdk/issues/3636) Improve type narrowing for null stream map expressions
+- [#3635](https://github.com/meltano/sdk/issues/3635) Make the `tests` attribute of `SingerTestSuite` for built-in integration tests a covariant type
+- [#3634](https://github.com/meltano/sdk/issues/3634) Fix some types in stream map expression evaluation
+
+### ⚡ Performance Improvements
+
+- [#3687](https://github.com/meltano/sdk/issues/3687) Improve record and schema flattening performance
+
+### 📚 Documentation Improvements
+
+- [#3905](https://github.com/meltano/sdk/issues/3905) List the target state options in the CLI reference
+- [#3879](https://github.com/meltano/sdk/issues/3879) Open the source links in a new tab
+- [#3878](https://github.com/meltano/sdk/issues/3878) Name the branch or tag in the source links of each docs version
+- [#3876](https://github.com/meltano/sdk/issues/3876) Point the source links to the file that defines each object
+- [#3838](https://github.com/meltano/sdk/issues/3838) Fix cross-reference warning in BATCH guide page
+- [#3682](https://github.com/meltano/sdk/issues/3682) Clean up property docstrings
+
 ## v0.54.9 (2026-10-19)
 
 ### 🐛 Fixes
