@@ -85,10 +85,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#3897](https://github.com/meltano/sdk/issues/3897) Set default dict keys with `setdefault`
 - [#3843](https://github.com/meltano/sdk/issues/3843) Decode Arrow files lazily
 - [#3821](https://github.com/meltano/sdk/issues/3821) Use lazy imports on Python 3.15
-- Sort metadata keys meeaningfully in generated JSON schemas
+- Sort metadata keys meaningfully in generated JSON schemas
 - [#3806](https://github.com/meltano/sdk/issues/3806) Align config schema generation for file-based taps with other plugin bases
 - [#3784](https://github.com/meltano/sdk/issues/3784) Specify version when `singer_sdk.typing.to_jsonschema_type` and `singer_sdk.typing.to_sql_type` will be removed
-- [#3766](https://github.com/meltano/sdk/issues/3766) Standarize the type annotation of "primary keys" / "key properties" accross the codebase
+- [#3766](https://github.com/meltano/sdk/issues/3766) Standardize the type annotation of "primary keys" / "key properties" across the codebase
 - [#3764](https://github.com/meltano/sdk/issues/3764) Update singerlib catalog classes type annotations to accept a more generic mapping type instead of `dict`
 - [#3755](https://github.com/meltano/sdk/issues/3755) Remove automatic repr from catalog dataclasses
 - [#3754](https://github.com/meltano/sdk/issues/3754) Make the `MetadataMapping.__getitem__` key param positional-only
