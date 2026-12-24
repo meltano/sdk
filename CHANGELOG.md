@@ -42,7 +42,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixes
 
 - [#3914](https://github.com/meltano/sdk/issues/3914) Accept `batch_config` in targets that declare the `BATCH` capability
-- add blank line before All Contributors badge in README
 - [#3896](https://github.com/meltano/sdk/issues/3896) Keep every cost domain in the REST stream sync cost total
 - [#3884](https://github.com/meltano/sdk/issues/3884) Reject duplicate stream names during discovery -- _**Thanks @cheese-and-cod!**_
 - [#3864](https://github.com/meltano/sdk/issues/3864) Update minor and patch updates to python dependencies
@@ -109,13 +108,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 📚 Documentation Improvements
 
 - [#3905](https://github.com/meltano/sdk/issues/3905) List the target state options in the CLI reference
-- [#3898](https://github.com/meltano/sdk/issues/3898) Add cheese-and-cod as a contributor for code
-- [#3880](https://github.com/meltano/sdk/issues/3880) Add Nazib65 as a contributor for code
 - [#3879](https://github.com/meltano/sdk/issues/3879) Open the source links in a new tab
 - [#3878](https://github.com/meltano/sdk/issues/3878) Name the branch or tag in the source links of each docs version
 - [#3876](https://github.com/meltano/sdk/issues/3876) Point the source links to the file that defines each object
 - [#3838](https://github.com/meltano/sdk/issues/3838) Fix cross-reference warning in BATCH guide page
-- Update docs/CONTRIBUTING.md
 - [#3682](https://github.com/meltano/sdk/issues/3682) Clean up property docstrings
 
 ## v0.54.9 (2026-10-19)
