@@ -876,9 +876,13 @@ class Stream(abc.ABC):  # noqa: PLR0904
             )
 
     def _write_schema_message(self) -> None:
-        """Write out a SCHEMA message with the stream schema."""
+        """Write out a SCHEMA message with the stream schema.
+
+        Messages that match the last one sent for the same stream name or alias are
+        skipped.
+        """
         for schema_message in self._generate_schema_messages():
-            self._tap.write_message(schema_message)
+            self._tap._write_schema_message(schema_message)  # noqa: SLF001
 
     @property
     def mask(self) -> singer.SelectionMask:
@@ -1324,7 +1328,7 @@ class Stream(abc.ABC):  # noqa: PLR0904
         if signpost := self.get_replication_key_signpost(context):
             self._write_replication_key_signpost(context, signpost)
 
-        # Send a SCHEMA message to the downstream target:
+        # Send a SCHEMA message to the downstream target, if it changed:
         if self.selected:
             self._write_schema_message()
 

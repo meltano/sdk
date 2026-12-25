@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import datetime as dt
 import io
 import json
@@ -892,3 +893,134 @@ def test_duplicate_stream_name_error_escapes_control_characters():
     assert r"Duplicate stream name 'parent\n\x1b[31m'" in message
     assert "\n" not in message
     assert "\x1b" not in message
+
+
+def _capture_messages(func: t.Callable[[], t.Any]) -> list[dict]:
+    """Call a function and parse the Singer messages it writes to stdout."""
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        func()
+    return [json.loads(line) for line in buf.getvalue().splitlines()]
+
+
+def _schema_streams(messages: list[dict]) -> list[str]:
+    """Get the stream name of each SCHEMA message."""
+    return [msg["stream"] for msg in messages if msg["type"] == "SCHEMA"]
+
+
+def _record_count(messages: list[dict], stream: str) -> int:
+    """Count the RECORD messages of a stream."""
+    return sum(msg["type"] == "RECORD" and msg["stream"] == stream for msg in messages)
+
+
+def test_child_schema_sent_once(tap: MyTap):
+    """An unchanged child schema is sent once, not once per parent record."""
+    messages = _capture_messages(tap.sync_all)
+
+    assert _schema_streams(messages) == ["parent", "child"]
+    assert _record_count(messages, "child") == 9
+
+
+def test_child_schema_sent_once_dry_run(tap: MyTap):
+    """An unchanged child schema is sent once in a dry run."""
+    messages = _capture_messages(lambda: tap.run_sync_dry_run(dry_run_record_limit=2))
+
+    assert _schema_streams(messages) == ["parent", "child"]
+    assert _record_count(messages, "child") == 4
+
+
+def test_child_schema_sent_once_per_alias():
+    """An unchanged child schema is sent once for each stream map alias."""
+    tap = MyTap(
+        config={
+            "stream_maps": {
+                "child": {"__alias__": "renamed"},
+                "child_copy": {"__source__": "child", "extra": "id"},
+            },
+        },
+    )
+    messages = _capture_messages(tap.sync_all)
+
+    assert _schema_streams(messages) == ["parent", "renamed", "child_copy"]
+    assert _record_count(messages, "renamed") == 9
+    assert _record_count(messages, "child_copy") == 9
+
+
+def test_schema_resent_when_streams_share_alias():
+    """A schema is sent again if another stream replaced it under the same alias."""
+    tap = MyTap(
+        config={
+            "stream_maps": {
+                "parent": {"__alias__": "shared"},
+                "child": {"__alias__": "shared"},
+            },
+        },
+    )
+
+    def sync_streams():
+        tap.streams["child"].sync({"pid": 1})
+        tap.streams["parent"].sync()
+
+    messages = _capture_messages(sync_streams)
+    schemas = [
+        sorted(msg["schema"]["properties"])
+        for msg in messages
+        if msg["type"] == "SCHEMA"
+    ]
+
+    # The child is synced directly, then again for the first parent record only
+    assert schemas == [["id", "pid"], ["id"], ["id", "pid"]]
+
+
+def test_child_schema_resent_only_when_changed():
+    """A child SCHEMA message is sent again only if a part of it changed."""
+
+    class ChangingChild(Child):
+        """A child stream with its own copy of the schema."""
+
+        schema: t.ClassVar[dict] = copy.deepcopy(Child.schema)
+
+    class ChangingTap(MyTap):
+        """A tap with a changing child stream."""
+
+        @override
+        def discover_streams(self):
+            return [Parent(self), ChangingChild(self)]
+
+    child = ChangingTap().streams["child"]
+
+    def sync_child():
+        child.sync({"pid": 1})
+        child.sync({"pid": 2})
+
+        # Modify the schema in place
+        schema = child.stream_maps[0].transformed_schema
+        schema["properties"]["new"] = {"type": "string"}
+        child.sync({"pid": 3})
+        child.sync({"pid": 4})
+
+        # Change only the bookmark properties
+        child.replication_key = "id"
+        child.sync({"pid": 5})
+        child.sync({"pid": 6})
+
+    schemas = [
+        (sorted(msg["schema"]["properties"]), msg.get("bookmark_properties"))
+        for msg in _capture_messages(sync_child)
+        if msg["type"] == "SCHEMA"
+    ]
+
+    assert schemas == [
+        (["id", "pid"], None),
+        (["id", "new", "pid"], None),
+        (["id", "new", "pid"], ["id"]),
+    ]
+
+
+@pytest.mark.parametrize("method", ["sync_all", "run_sync_dry_run", "write_schemas"])
+def test_schemas_sent_again_in_new_run(tap: MyTap, method: str):
+    """Each run of the same tap sends its own SCHEMA messages."""
+    run = getattr(tap, method)
+
+    assert sorted(_schema_streams(_capture_messages(run))) == ["child", "parent"]
+    assert sorted(_schema_streams(_capture_messages(run))) == ["child", "parent"]

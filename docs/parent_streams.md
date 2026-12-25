@@ -4,6 +4,9 @@ The Tap SDK supports parent-child streams, by which one stream type can be decla
 be a parent to another stream, and the child stream will automatically receive `context`
 from a parent record each time the child stream is invoked.
 
+The child stream's `SCHEMA` message is only sent again if it differs from the last one sent
+for the same stream name or alias.
+
 ## If you do want to utilize parent-child streams
 
 1. Set [`parent_stream_type`](singer_sdk.Stream.parent_stream_type) in the child-stream's class to the class of the parent.

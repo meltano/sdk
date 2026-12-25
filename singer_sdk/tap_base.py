@@ -17,6 +17,7 @@ __lazy_modules__ = {
     "singer_sdk.singerlib",
     "singer_sdk.singerlib.catalog",
     "singer_sdk.singerlib.encoding.base",
+    "singer_sdk.singerlib.json",
     "singer_sdk.streams",
     "types",
     "warnings",
@@ -52,6 +53,7 @@ from singer_sdk.io_base import SingerWriter
 from singer_sdk.plugin_base import BaseSingerWriter, PluginBase, _ConfigInput
 from singer_sdk.singerlib import Catalog
 from singer_sdk.singerlib.catalog import REPLICATION_FULL_TABLE
+from singer_sdk.singerlib.json import serialize_json
 
 if sys.version_info >= (3, 12):
     from typing import override  # noqa: ICN003
@@ -65,6 +67,7 @@ if t.TYPE_CHECKING:
     from singer_sdk.helpers import types
     from singer_sdk.helpers.capabilities import CapabilitiesEnum
     from singer_sdk.mapper import PluginMapper
+    from singer_sdk.singerlib import SchemaMessage
     from singer_sdk.singerlib.encoding.base import GenericSingerWriter
     from singer_sdk.streams import Stream
 
@@ -147,6 +150,8 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
         self._state: types.TapState = {}
         self._catalog: Catalog | None = None  # Tap's working catalog
         self._state_writer: StateWriter = StateWriter(self.message_writer)
+        # Last SCHEMA message sent for each stream name or alias, as sorted JSON
+        self._last_schema_messages: dict[str, str] = {}
 
         # Process input catalog
         if isinstance(catalog, Catalog):
@@ -276,6 +281,33 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
             config_jsonschema,
         )
 
+    # Schema messages
+
+    def _write_schema_message(self, message: SchemaMessage) -> None:
+        """Write a SCHEMA message, unless it matches the last one for its stream.
+
+        The last message is tracked in the tap and not in each stream, because
+        stream maps can send more than one stream to the same alias.
+
+        Args:
+            message: The SCHEMA message to write.
+        """
+        # Serialize the message, since the schema can be modified in place later
+        serialized = serialize_json(message.to_dict(), sort_keys=True)
+        if self._last_schema_messages.get(message.stream) == serialized:
+            return
+
+        self.write_message(message)
+        self._last_schema_messages[message.stream] = serialized
+
+    def _reset_schema_messages(self) -> None:
+        """Forget the SCHEMA messages sent so far.
+
+        Each run must send its own SCHEMA messages, because the output may be read
+        by a different target.
+        """
+        self._last_schema_messages.clear()
+
     # Connection and sync tests:
 
     @t.final
@@ -308,6 +340,8 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
         Returns:
             True if the test succeeded.
         """
+        self._reset_schema_messages()
+
         if streams is None:
             streams = self.streams.values()
 
@@ -340,6 +374,7 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
     @t.final
     def write_schemas(self) -> None:
         """Write a SCHEMA message for all known streams to STDOUT."""
+        self._reset_schema_messages()
         for stream in self.streams.values():
             stream.selected = True
             stream._write_schema_message()  # noqa: SLF001
@@ -515,6 +550,7 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
     @t.final
     def sync_all(self) -> None:
         """Sync all streams."""
+        self._reset_schema_messages()
         self._reset_state_progress_markers()
         self._set_compatible_replication_methods()
         if self.state:
