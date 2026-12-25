@@ -334,7 +334,77 @@ def flatten_schema(
         separator=separator,
         max_key_length=max_key_length,
     )
+    if "required" in schema:
+        required = _flatten_required(
+            schema_node=schema,
+            parent_keys=[],
+            max_level=max_level,
+            separator=separator,
+            max_key_length=max_key_length,
+        )
+        if required:
+            new_schema["required"] = required
+        else:
+            del new_schema["required"]
     return new_schema
+
+
+def _flatten_required(
+    schema_node: dict,
+    parent_keys: list[str],
+    separator: str = "__",
+    level: int = 0,
+    max_level: int = 0,
+    *,
+    max_key_length: int = DEFAULT_MAX_KEY_LENGTH,
+) -> list[str]:
+    """Flatten the `required` list of the provided schema node.
+
+    A required object property that gets flattened is replaced by the required keys of
+    its own children. A nullable object can be `null`, so it adds no required children.
+
+    Args:
+        schema_node: The schema node whose `required` list to flatten.
+        parent_keys: The parent's key, provided as a list of node names.
+        separator: The string to use when concatenating key names.
+        level: The current recursion level (zero-based).
+        max_level: The max recursion level (zero-based, exclusive).
+        max_key_length: The maximum length of the key. Defaults to 255.
+
+    Returns:
+        The flattened list of required keys.
+    """
+    required: list[str] = []
+    properties = schema_node.get("properties", {})
+    for field_name in schema_node.get("required", []):
+        field_schema = properties.get(field_name, {})
+        field_type = field_schema.get("type", [])
+        if (
+            "object" in field_type
+            and "properties" in field_schema
+            and level < max_level
+        ):
+            if "null" not in field_type:
+                required.extend(
+                    _flatten_required(
+                        field_schema,
+                        [*parent_keys, field_name],
+                        separator=separator,
+                        level=level + 1,
+                        max_level=max_level,
+                        max_key_length=max_key_length,
+                    ),
+                )
+        else:
+            required.append(
+                flatten_key(
+                    field_name,
+                    parent_keys,
+                    separator,
+                    max_key_length=max_key_length,
+                ),
+            )
+    return required
 
 
 def _flatten_schema(  # noqa: C901, PLR0912
