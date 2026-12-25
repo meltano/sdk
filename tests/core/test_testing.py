@@ -7,6 +7,7 @@ import pytest
 from singer_sdk import Stream, Tap
 from singer_sdk.testing import get_tap_test_class
 from singer_sdk.testing.factory import BaseTestClass
+from singer_sdk.testing.suites import tap_stream_tests
 
 
 def test_module_deprecations():
@@ -70,3 +71,29 @@ def test_deselected_streams_are_skipped_by_stream_tests():
     ids = [param.id for params in test_class.params.values() for param in params]
     assert ids
     assert all(i.split(".")[0] == "selected" for i in ids)
+
+
+def test_all_deselected_streams_register_no_stream_tests():
+    """Taps with only deselected streams must not get unparameterized tests."""
+    json_schema = {"type": "object", "properties": {"id": {"type": "integer"}}}
+
+    class DeselectedStream(Stream):
+        name = "deselected"
+        schema = json_schema
+        selected_by_default = False
+
+        def get_records(self, context):  # noqa: ARG002
+            yield {"id": 1}
+
+    class MyTap(Tap):
+        name = "tap-test"
+
+        def discover_streams(self):
+            return [DeselectedStream(self)]
+
+    test_class = get_tap_test_class(MyTap, config={})
+    assert not [
+        name for name in test_class.params if name.startswith("test_tap_stream_")
+    ]
+    for test in tap_stream_tests.tests:
+        assert not hasattr(test_class, f"test_tap_stream_{test().name}")

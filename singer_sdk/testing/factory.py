@@ -238,6 +238,11 @@ class TapTestClassFactory:
             for stream in streams
         ]
 
+        if not params:
+            # Without parameters pytest would call the test without its
+            # required ``stream`` argument, so do not register the tests.
+            return
+
         for test_class in suite.tests:
             test = test_class()
             test_name = f"test_{suite.kind}_{test.name}"
