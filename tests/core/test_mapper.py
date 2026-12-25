@@ -522,6 +522,71 @@ def test_uuid_transforms(
     )
 
 
+@pytest.mark.parametrize(
+    "stream_map, properties, record, expected",
+    [
+        pytest.param(
+            {
+                "create_year": "int(datetime.date.fromisoformat(create_date).year)",
+                "raw_datetime": "_['datetime']",
+            },
+            {
+                "id": {"type": "integer"},
+                "create_date": {"type": "string"},
+                "datetime": {"type": "string"},
+            },
+            {"id": 1, "create_date": "2026-04-01", "datetime": "2026-04-01"},
+            {
+                "id": 1,
+                "create_date": "2026-04-01",
+                "datetime": "2026-04-01",
+                "create_year": 2026,
+                "raw_datetime": "2026-04-01",
+            },
+            id="datetime-property-does-not-shadow-helper",
+        ),
+        pytest.param(
+            {
+                "payload": "json.dumps(user)",
+                "raw_json": "_['json']",
+            },
+            {
+                "id": {"type": "integer"},
+                "user": {"type": "object"},
+                "json": {"type": "string"},
+            },
+            {"id": 1, "user": {"a": 1}, "json": "not-json"},
+            {
+                "id": 1,
+                "user": {"a": 1},
+                "json": "not-json",
+                "payload": '{"a": 1}',
+                "raw_json": "not-json",
+            },
+            id="json-property-does-not-shadow-helper",
+        ),
+    ],
+)
+def test_module_helpers_not_shadowed_by_record_properties(
+    stream_map: dict,
+    properties: dict,
+    record: dict,
+    expected: dict,
+):
+    """`datetime`/`json` helpers stay usable if the record reuses those names."""
+    mapper = PluginMapper(
+        plugin_config={"stream_maps": {"mystream": stream_map}},
+        logger=logging.getLogger(),
+    )
+    mapper.register_raw_stream_schema(
+        "mystream",
+        {"type": "object", "properties": properties},
+        ["id"],
+    )
+
+    assert mapper.stream_maps["mystream"][0].transform(record) == expected
+
+
 def test_clone_and_alias_transforms(
     sample_stream,
     sample_catalog_obj,

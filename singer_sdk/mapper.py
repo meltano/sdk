@@ -304,7 +304,7 @@ class _MapperEval(simpleeval.EvalWithCompoundTypes):
     Overrides ``_check_disallowed_items`` to skip the per-AST-node safety check
     added in simpleeval 1.0.5 (CVE-2026-32640).  Safety is preserved by:
 
-    - all module objects in ``functions`` being wrapped in
+    - all module objects in ``functions`` and ``names`` being wrapped in
       ``simpleeval.ModuleWrapper`` before being passed here;
     - ``_eval_attribute`` still raising ``FeatureNotAvailable`` when a bare
       ``types.ModuleType`` leaks through an attribute chain; and
@@ -477,6 +477,14 @@ class CustomStreamMap(StreamMap):
         names["_"] = record  # Add a shorthand alias in case of reserved words in names
         names["record"] = record  # ...and a longhand alias
         names["config"] = self.map_config  # Allow map config access within transform
+        # Module helpers are reserved names, like `config` above: registering
+        # them in `names` (not only `functions`) keeps attribute access such
+        # as `datetime.date.fromisoformat(...)` working even when the record
+        # itself has a property named `datetime` or `json`, which would
+        # otherwise shadow the helper. The shadowed property remains
+        # accessible via `record[...]` / `_[...]`.
+        names["datetime"] = simpleeval.ModuleWrapper(dt)
+        names["json"] = simpleeval.ModuleWrapper(json)
         names["__stream_name__"] = self.stream_alias  # Access stream name in transform
 
         # Stream name (prior to aliasing, if applicable)
