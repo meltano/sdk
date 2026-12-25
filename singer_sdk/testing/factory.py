@@ -201,7 +201,13 @@ class TapTestClassFactory:
                 self._with_tap_tests(empty_test_class, suite)
 
             if suite.kind in {"tap_stream", "tap_stream_attribute"}:
-                streams = list(test_runner.new_tap().streams.values())
+                # Streams that are not selected emit no records, so tests
+                # for them would fail or warn spuriously.
+                streams = [
+                    stream
+                    for stream in test_runner.new_tap().streams.values()
+                    if stream.selected
+                ]
 
                 if suite.kind == "tap_stream":
                     self._with_stream_tests(empty_test_class, suite, streams)
@@ -231,6 +237,11 @@ class TapTestClassFactory:
             TestParam(id=stream.name, values=StreamTestParams(stream=stream))
             for stream in streams
         ]
+
+        if not params:
+            # Without parameters pytest would call the test without its
+            # required ``stream`` argument, so do not register the tests.
+            return
 
         for test_class in suite.tests:
             test = test_class()
