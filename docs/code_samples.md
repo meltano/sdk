@@ -22,6 +22,7 @@ To add your project to Meltano Hub, please
 These are code samples taken from other projects. Use these as a reference if you get stuck.
 
 - [A simple Tap class definition with two streams](./code_samples.md#a-simple-tap-class-definition-with-two-streams)
+- [Loading plugin inputs from files](./code_samples.md#loading-plugin-inputs-from-files)
 - [Define a simple GraphQL-based stream with schema defined in a file](./code_samples.md#define-a-simple-graphql-based-stream-with-schema-defined-in-a-file)
 - [Define a REST-based stream with a JSONPath expression](./code_samples.md#define-a-rest-based-stream-with-a-jsonpath-expression)
 - [Use a JSONPath expression to extract the next page URL from a HATEOAS response](./code_samples.md#use-a-jsonpath-expression-to-extract-the-next-page-url-from-a-hateoas-response)
@@ -52,6 +53,25 @@ class TapCountries(Tap):
             ContinentsStream(tap=self),
         ]
 ```
+
+### Loading plugin inputs from files
+
+If you pass file paths to a plugin constructor, load the JSON files first and
+pass their contents instead. For example, given a tap class `MyTap`:
+
+```python
+import json
+from pathlib import Path
+
+tap = MyTap(
+    config=json.loads(Path("config.json").read_text(encoding="utf-8")),
+    catalog=json.loads(Path("catalog.json").read_text(encoding="utf-8")),
+    state=json.loads(Path("state.json").read_text(encoding="utf-8")),
+)
+```
+
+If you previously passed a list of config paths, merge the dictionaries with
+`dict.update()` in the same order so later files override earlier ones.
 
 ### Define a simple GraphQL-based stream with schema defined in a file
 

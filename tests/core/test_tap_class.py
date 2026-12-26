@@ -10,11 +10,38 @@ from click.testing import CliRunner
 
 from singer_sdk import Tap
 from singer_sdk.exceptions import ConfigValidationError
+from singer_sdk.helpers._compat import SingerSDKDeprecationWarning
 from singer_sdk.helpers.capabilities import TapCapabilities
 from singer_sdk.typing import PropertiesList
 
 if t.TYPE_CHECKING:
+    from pathlib import Path
+
     from pytest_snapshot.plugin import Snapshot
+
+
+@pytest.mark.parametrize("as_list", [False, True])
+def test_constructor_path_warnings(tap_class: type[Tap], tmp_path: Path, as_list: bool):
+    """Deprecated file inputs point to the migration example."""
+    config = tmp_path / "config.json"
+    config.write_text('{"username": "utest", "password": "ptest"}')
+    catalog = tmp_path / "catalog.json"
+    catalog.write_text('{"streams": []}')
+    state = tmp_path / "state.json"
+    state.write_text("{}")
+
+    with pytest.warns(SingerSDKDeprecationWarning) as caught:
+        tap_class(config=[config] if as_list else config, catalog=catalog, state=state)
+
+    deprecations = [
+        warning
+        for warning in caught
+        if issubclass(warning.category, SingerSDKDeprecationWarning)
+    ]
+    assert len(deprecations) == 3
+    link = "code_samples.html#loading-plugin-inputs-from-files"
+    for warning in deprecations:
+        assert link in str(warning.message)
 
 
 @pytest.mark.parametrize(

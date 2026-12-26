@@ -49,7 +49,12 @@ from singer_sdk.helpers.capabilities import (
     tap_config_for_capabilities,
 )
 from singer_sdk.io_base import SingerWriter
-from singer_sdk.plugin_base import BaseSingerWriter, PluginBase, _ConfigInput
+from singer_sdk.plugin_base import (
+    _CONSTRUCTOR_INPUTS_URL,
+    BaseSingerWriter,
+    PluginBase,
+    _ConfigInput,
+)
 from singer_sdk.singerlib import Catalog
 from singer_sdk.singerlib.catalog import REPLICATION_FULL_TABLE
 
@@ -157,7 +162,8 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
             self._input_catalog = Catalog.from_dict(read_json_file(catalog))
             warnings.warn(
                 "Passing a catalog file path is deprecated. Please pass the catalog "
-                "as a dictionary or Catalog object instead.",
+                "as a dictionary or Catalog object instead. "
+                f"See {_CONSTRUCTOR_INPUTS_URL}",
                 SingerSDKDeprecationWarning,
                 stacklevel=2,
             )
@@ -175,7 +181,7 @@ class Tap(BaseSingerWriter, abc.ABC):  # noqa: PLR0904
             state_dict = read_json_file(state)
             warnings.warn(
                 "Passing a state file path is deprecated. Please pass the state "
-                "as a dictionary instead.",
+                f"as a dictionary instead. See {_CONSTRUCTOR_INPUTS_URL}",
                 SingerSDKDeprecationWarning,
                 stacklevel=2,
             )
