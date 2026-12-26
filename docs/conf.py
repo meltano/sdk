@@ -162,6 +162,14 @@ redirects = {
 # -- Options for extlinks -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/extensions/extlinks.html
 
+
+def _source_ref() -> str:
+    # A pull request build holds the pull request number in the identifier.
+    if os.environ.get("READTHEDOCS_VERSION_TYPE") == "external":
+        return os.environ.get("READTHEDOCS_GIT_COMMIT_HASH", "main")
+    return os.environ.get("READTHEDOCS_GIT_IDENTIFIER", "main")
+
+
 extlinks = {
     "jsonschema": (
         "https://json-schema.org/understanding-json-schema/reference/%s",
@@ -171,6 +179,7 @@ extlinks = {
         "https://docs.sqlalchemy.org/en/20/core/type_basics.html#sqlalchemy.types.%s",
         "%s",
     ),
+    "sdk_source": (f"https://github.com/meltano/sdk/tree/{_source_ref()}/%s", "%s"),
 }
 
 # -- Options for intersphinx -----------------------------------------------------------
@@ -233,14 +242,8 @@ def linkcode_resolve(domain: str, info: dict) -> str | None:
         return None
 
     path = Path(source_file).relative_to(repo_root).as_posix()
-    # A pull request build holds the pull request number in the identifier.
-    ref = (
-        os.environ["READTHEDOCS_GIT_COMMIT_HASH"]
-        if os.environ.get("READTHEDOCS_VERSION_TYPE") == "external"
-        else os.environ.get("READTHEDOCS_GIT_IDENTIFIER", "main")
-    )
     end = start + len(lines) - 1
-    return f"https://github.com/meltano/sdk/blob/{ref}/{path}#L{start}-L{end}"
+    return f"https://github.com/meltano/sdk/blob/{_source_ref()}/{path}#L{start}-L{end}"
 
 
 def _open_source_links_in_new_tab(_app: Sphinx, doctree: nodes.document) -> None:
