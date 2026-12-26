@@ -391,6 +391,8 @@ For example, for an API that sends `X-RateLimit-Reset` as a Unix timestamp:
 ```python
 import time
 
+import requests
+
 
 def backoff_wait_from_response(self, response: requests.Response) -> float | None:
     reset = response.headers.get("X-RateLimit-Reset")
