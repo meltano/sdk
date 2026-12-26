@@ -1,5 +1,21 @@
 # Building SQL targets
 
+## Schema changes in existing tables
+
+When the SDK's default `SQLConnector` prepares an existing table without
+replacing it, it walks the properties in the incoming Singer schema:
+
+- A new property adds a column to the table.
+- A missing property does not drop an existing column.
+- If a type changes, the connector determines a compatible SQL type. If the
+  current column already has that type, it keeps the column as-is. Otherwise,
+  the connector raises an error unless it supports altering column types.
+
+Target developers can override this behavior for their SQL dialect. Check the
+target's documentation before assuming it can alter existing column types.
+With the `overwrite` load method, the default connector replaces the table on
+the first preparation in a target run instead of evolving it in place.
+
 ## Mapping JSON Schema to SQL types
 
 Starting with version `0.42.0`, the Meltano Singer SDK provides a clean way to map JSON Schema to SQL types. This is useful when the SQL dialect needs to do special handling for certain JSON Schema types.
