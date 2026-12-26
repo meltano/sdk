@@ -131,6 +131,8 @@ The SDK should **abort the sync immediately** and exit with a non-zero code.
 **Raising in tap code:**
 
 ```python
+import requests
+
 from singer_sdk.exceptions import FatalAPIError
 
 
@@ -153,6 +155,8 @@ all retry attempts are exhausted.
 **Raising in tap code:**
 
 ```python
+import requests
+
 from singer_sdk.exceptions import RetriableAPIError
 
 
@@ -176,6 +180,8 @@ The sync completes normally (exit code 0).
 **Raising in tap code:**
 
 ```python
+import requests
+
 from singer_sdk.exceptions import IgnorableAPIError
 
 
