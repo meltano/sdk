@@ -670,8 +670,7 @@ class CustomStreamMap(StreamMap):
                 if prop_key in stream_map:
                     continue
                 if map_filter is not None and not any(
-                    fnmatch.fnmatchcase(prop_key, pattern)
-                    for pattern in map_filter
+                    fnmatch.fnmatchcase(prop_key, pattern) for pattern in map_filter
                 ):
                     continue
                 new_name = self._eval(
@@ -692,15 +691,13 @@ class CustomStreamMap(StreamMap):
                     renames[prop_key] = new_name
 
             targets = list(renames.values())
-            collisions = sorted(
-                {
-                    target
-                    for target in targets
-                    if targets.count(target) > 1
-                    or target in stream_map
-                    or (target in raw_properties and target not in renames)
-                }
-            )
+            collisions = sorted({
+                target
+                for target in targets
+                if targets.count(target) > 1
+                or target in stream_map
+                or (target in raw_properties and target not in renames)
+            })
             if collisions:
                 msg = (
                     f"Option '{MAPPER_MAP_OPTION}' in '{self.stream_alias}' "
