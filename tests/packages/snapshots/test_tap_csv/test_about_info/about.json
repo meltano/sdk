@@ -317,6 +317,27 @@
                   "title": "Key Properties",
                   "description": "Primary key properties for the stream."
                 },
+                "__map__": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Bulk Property Aliasing",
+                  "description": "Expression evaluated per property with `__property_name__` bound to the original name, returning the new property name."
+                },
+                "__map_filter__": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": [
+                      "string"
+                    ]
+                  },
+                  "title": "Bulk Property Aliasing Filter",
+                  "description": "Glob patterns limiting which properties the `__map__` rule renames."
+                },
                 "__source__": {
                   "type": [
                     "string",

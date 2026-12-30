@@ -749,6 +749,41 @@ stream_maps:
 ```
 ````
 
+### Bulk-aliasing properties using `__map__`
+
+To rename many properties at once based on their names — for example, converting
+camelCase property names to snake_case — use the `__map__` operation. Its value is an
+expression evaluated once per property with `__property_name__` bound to the original
+property name; the result is the new property name. Records, the emitted `SCHEMA`
+message, `required` properties and key properties are all renamed consistently.
+
+Optionally, `__map_filter__` limits the rule to properties matching one of the given
+glob patterns. Properties with an explicit mapping in the same stream map are left to
+that mapping.
+
+````{tab} meltano.yml
+```yaml
+stream_maps:
+  customers:
+    # Rename firstName -> first_name, lastName -> last_name, etc.
+    __map__: "''.join('_' + c.lower() if c.isupper() else c for c in __property_name__)"
+    __map_filter__: ["*Name"]
+```
+````
+
+````{tab} JSON
+```json
+{
+    "stream_maps": {
+        "customers": {
+            "__map__": "''.join('_' + c.lower() if c.isupper() else c for c in __property_name__)",
+            "__map_filter__": ["*Name"]
+        }
+    }
+}
+```
+````
+
 ### Filtering out records from a stream using `__filter__` operation
 
 The `__filter__` operation accepts a string expression which must evaluate to `true` or
