@@ -1154,3 +1154,89 @@ def test_bench_simple_map_transforms(
         sample_stream=repositories_sample_stream,
         sample_catalog_obj=repositories_sample_catalog_obj,
     )
+
+
+def _bulk_alias_mapper(stream_map: dict) -> PluginMapper:
+    schema = {
+        "type": "object",
+        "properties": {
+            "userId": {"type": "integer"},
+            "firstName": {"type": "string"},
+            "lastName": {"type": "string"},
+            "age": {"type": "integer"},
+        },
+        "required": ["userId", "firstName"],
+    }
+    catalog = Catalog.from_dict(
+        {
+            "streams": [
+                {
+                    "stream": "users",
+                    "tap_stream_id": "users",
+                    "schema": schema,
+                    "key_properties": ["userId"],
+                },
+            ],
+        },
+    )
+    mapper = PluginMapper(
+        plugin_config={"stream_maps": {"users": stream_map}, "stream_map_config": {}},
+        logger=logging.getLogger(),
+    )
+    mapper.register_raw_streams_from_catalog(catalog)
+    return mapper
+
+
+def test_bulk_property_aliasing_with_map():
+    """`__map__` renames properties in records, schema, required and keys."""
+    mapper = _bulk_alias_mapper(
+        {
+            "__map__": (
+                "''.join('_' + c.lower() if c.isupper() else c "
+                "for c in __property_name__)"
+            ),
+        },
+    )
+    stream_map = mapper.stream_maps["users"][0]
+    assert stream_map.transform(
+        {"userId": 1, "firstName": "A", "lastName": "B", "age": 3},
+    ) == {"user_id": 1, "first_name": "A", "last_name": "B", "age": 3}
+    assert set(stream_map.transformed_schema["properties"]) == {
+        "user_id",
+        "first_name",
+        "last_name",
+        "age",
+    }
+    assert stream_map.transformed_schema["required"] == ["user_id", "first_name"]
+    assert stream_map.transformed_key_properties == ["user_id"]
+
+
+def test_bulk_property_aliasing_with_filter_and_explicit_mapping():
+    """`__map_filter__` limits renaming; explicit mappings win."""
+    mapper = _bulk_alias_mapper(
+        {
+            "__map__": "__property_name__.lower()",
+            "__map_filter__": ["*Name"],
+            "firstName": "firstName.upper()",
+        },
+    )
+    stream_map = mapper.stream_maps["users"][0]
+    assert stream_map.transform(
+        {"userId": 1, "firstName": "a", "lastName": "b", "age": 3},
+    ) == {"userId": 1, "firstName": "A", "lastname": "b", "age": 3}
+
+
+def test_bulk_property_aliasing_collision_is_an_error():
+    """Renaming two properties to the same name is a config error."""
+    from singer_sdk.exceptions import StreamMapConfigError
+
+    with pytest.raises(StreamMapConfigError, match="collides"):
+        _bulk_alias_mapper({"__map__": "'same'"})
+
+
+def test_map_filter_without_map_is_an_error():
+    """`__map_filter__` on its own is a config error."""
+    from singer_sdk.exceptions import StreamMapConfigError
+
+    with pytest.raises(StreamMapConfigError, match="__map_filter__"):
+        _bulk_alias_mapper({"__map_filter__": ["*Name"]})
