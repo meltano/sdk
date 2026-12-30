@@ -131,6 +131,8 @@ The SDK should **abort the sync immediately** and exit with a non-zero code.
 **Raising in tap code:**
 
 ```python
+from urllib.parse import urlparse
+
 import requests
 
 from singer_sdk.exceptions import FatalAPIError
@@ -138,7 +140,8 @@ from singer_sdk.exceptions import FatalAPIError
 
 def validate_response(self, response: requests.Response) -> None:
     if response.status_code == 403:
-        msg = f"Access denied: {response.url}"
+        path = urlparse(response.url).path or self.path
+        msg = f"Access denied: {path}"
         raise FatalAPIError(msg)
     super().validate_response(response)
 ```
@@ -155,6 +158,8 @@ all retry attempts are exhausted.
 **Raising in tap code:**
 
 ```python
+from urllib.parse import urlparse
+
 import requests
 
 from singer_sdk.exceptions import RetriableAPIError
@@ -162,7 +167,8 @@ from singer_sdk.exceptions import RetriableAPIError
 
 def validate_response(self, response: requests.Response) -> None:
     if response.status_code == 429:
-        msg = f"Rate limited: {response.url}"
+        path = urlparse(response.url).path or self.path
+        msg = f"Rate limited: {path}"
         raise RetriableAPIError(msg, response=response)
     super().validate_response(response)
 ```
@@ -180,6 +186,8 @@ The sync completes normally (exit code 0).
 **Raising in tap code:**
 
 ```python
+from urllib.parse import urlparse
+
 import requests
 
 from singer_sdk.exceptions import IgnorableAPIError
@@ -187,7 +195,8 @@ from singer_sdk.exceptions import IgnorableAPIError
 
 def validate_response(self, response: requests.Response) -> None:
     if response.status_code == 404:
-        msg = f"Resource not found: {response.url}"
+        path = urlparse(response.url).path or self.path
+        msg = f"Resource not found: {path}"
         raise IgnorableAPIError(msg)
     super().validate_response(response)
 ```
