@@ -105,6 +105,29 @@ def _stream_maps_config() -> dict[str, t.Any]:
                             required=False,
                         ),
                         Property(
+                            "__map__",
+                            StringType(),
+                            title="Bulk Property Aliasing",
+                            description=(
+                                "Expression evaluated per property with "
+                                "`__property_name__` bound to the original "
+                                "name, returning the new property name."
+                            ),
+                            nullable=False,
+                            required=False,
+                        ),
+                        Property(
+                            "__map_filter__",
+                            ArrayType(StringType()),
+                            title="Bulk Property Aliasing Filter",
+                            description=(
+                                "Glob patterns limiting which properties "
+                                "the `__map__` rule renames."
+                            ),
+                            nullable=False,
+                            required=False,
+                        ),
+                        Property(
                             "__source__",
                             StringType,
                             description="Create a new stream from this source stream.",

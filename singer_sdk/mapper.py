@@ -25,6 +25,7 @@ __lazy_modules__ = {
 
 import abc
 import ast
+import collections
 import copy
 import datetime as dt
 import fnmatch
@@ -554,7 +555,151 @@ class CustomStreamMap(StreamMap):
 
         return th.StringType() if expr[0] == "'" and expr[-1] == "'" else default
 
-    def _init_functions_and_schema(  # noqa: PLR0912, PLR0915, C901
+    def _expand_bulk_aliasing(  # noqa: PLR0912, PLR0915, C901
+        self,
+        stream_map: dict,
+        *,
+        key_properties_overridden: bool,
+    ) -> dict[str, str]:
+        """Expand `__map__`/`__map_filter__` into per-property mappings.
+
+        Args:
+            stream_map: The stream map config, mutated in place: the
+                `__map__` and `__map_filter__` options are popped and
+                explicit alias mappings are added for renamed properties.
+            key_properties_overridden: Whether the stream map explicitly
+                overrides key properties, in which case they are not
+                renamed automatically.
+
+        Returns:
+            Mapping of original property names to their new names.
+
+        Raises:
+            StreamMapConfigError: If the bulk aliasing config is invalid.
+            MapExpressionError: If the `__map__` expression cannot be parsed.
+        """
+        # Expand a bulk property aliasing rule (`__map__`) into explicit
+        # per-property mappings, so records and the transformed schema are
+        # renamed by the same machinery as hand-written aliases. For
+        # example, a `__map__` expression of `__property_name__.lower()`
+        # with a `__map_filter__` of `["*Name"]` renames every matching
+        # property (all of them, without a filter) to
+        # the result of evaluating the expression with `__property_name__`
+        # bound to the original name. Properties with an explicit mapping in
+        # the stream map are left to that mapping.
+        renames: dict[str, str] = {}
+        map_rule_present = MAPPER_MAP_OPTION in stream_map
+        map_rule: object = stream_map.pop(MAPPER_MAP_OPTION, None)
+        map_filter: object = stream_map.pop(MAPPER_MAP_FILTER_OPTION, None)
+        if map_filter is not None and map_rule is None:
+            msg = (
+                f"Option '{MAPPER_MAP_FILTER_OPTION}' in "
+                f"'{self.stream_alias}' stream map config requires "
+                f"'{MAPPER_MAP_OPTION}' to also be set."
+            )
+            raise StreamMapConfigError(msg)
+        if map_rule_present:
+            if not isinstance(map_rule, str):
+                msg = (
+                    f"Option '{MAPPER_MAP_OPTION}' in '{self.stream_alias}' "
+                    "stream map config must be a string expression."
+                )
+                raise StreamMapConfigError(msg)
+            if map_filter is not None and (
+                not isinstance(map_filter, list)
+                or not all(isinstance(pattern, str) for pattern in map_filter)
+            ):
+                msg = (
+                    f"Option '{MAPPER_MAP_FILTER_OPTION}' in "
+                    f"'{self.stream_alias}' stream map config must be a list "
+                    "of glob pattern strings."
+                )
+                raise StreamMapConfigError(msg)
+            try:
+                parsed = ast.parse(map_rule).body[0]
+                map_rule_parsed = t.cast("ast.Expr", parsed)
+            except (SyntaxError, IndexError) as ex:
+                msg = f"Failed to parse expression {map_rule}."
+                raise MapExpressionError(msg) from ex
+
+            raw_properties = list(self.raw_schema.get("properties", {}))
+            # Properties referenced by an explicit mapping are left to that
+            # mapping, even when the explicit output name differs.
+            explicit_sources: set[str] = set()
+            for explicit_def in stream_map.values():
+                if isinstance(explicit_def, str):
+                    try:
+                        explicit_tree = ast.parse(explicit_def)
+                    except SyntaxError:
+                        continue
+                    explicit_sources.update(
+                        node.id
+                        for node in ast.walk(explicit_tree)
+                        if isinstance(node, ast.Name)
+                    )
+            for prop_key in raw_properties:
+                if prop_key in stream_map or prop_key in explicit_sources:
+                    continue
+                if map_filter is not None and not any(
+                    fnmatch.fnmatchcase(prop_key, pattern) for pattern in map_filter
+                ):
+                    continue
+                new_name = self._eval(
+                    expr=map_rule,
+                    expr_parsed=map_rule_parsed,
+                    record={"__property_name__": prop_key},
+                    property_name=None,
+                )
+                if not isinstance(new_name, str) or not new_name:
+                    msg = (
+                        f"Option '{MAPPER_MAP_OPTION}' in "
+                        f"'{self.stream_alias}' stream map config must "
+                        f"evaluate to a non-empty string, got {new_name!r} "
+                        f"for property '{prop_key}'."
+                    )
+                    raise StreamMapConfigError(msg)
+                if new_name != prop_key:
+                    renames[prop_key] = new_name
+
+            target_counts = collections.Counter(renames.values())
+            collisions = sorted({
+                target
+                for target, count in target_counts.items()
+                if count > 1
+                or target in stream_map
+                or (target in raw_properties and target not in renames)
+            })
+            if collisions:
+                msg = (
+                    f"Option '{MAPPER_MAP_OPTION}' in '{self.stream_alias}' "
+                    "stream map config renames multiple properties to, or "
+                    f"collides with an existing property: {collisions}."
+                )
+                raise StreamMapConfigError(msg)
+
+            stream_map.update(
+                {new_name: prop_key for prop_key, new_name in renames.items()},
+            )
+            for prop_key in renames:
+                # A source that is also a rename target (chain/cycle) must
+                # not be nulled out, or the alias written above is lost.
+                if prop_key not in target_counts:
+                    stream_map[prop_key] = NULL_STRING
+            if renames and not key_properties_overridden:
+                self.transformed_key_properties = [
+                    renames.get(key_property, key_property)
+                    for key_property in self.transformed_key_properties or []
+                ]
+            if renames:
+                logger.info(
+                    "Found '%s' bulk aliasing rule: %s -> %s",
+                    self.stream_alias,
+                    map_rule,
+                    renames,
+                )
+        return renames
+
+    def _init_functions_and_schema(  # noqa: PLR0912, PLR0914, PLR0915, C901
         self,
         stream_map: dict,
     ) -> tuple[t.Callable[[dict], bool], t.Callable[[dict], dict | None], dict]:
@@ -617,110 +762,10 @@ class CustomStreamMap(StreamMap):
                 raise NotImplementedError(msg)
             stream_map.pop(MAPPER_ELSE_OPTION)
 
-        # Expand a bulk property aliasing rule (`__map__`) into explicit
-        # per-property mappings, so records and the transformed schema are
-        # renamed by the same machinery as hand-written aliases. Example:
-        #
-        #     users:
-        #       __map__: __property_name__.lower()
-        #       __map_filter__: ["*Name"]  # optional glob patterns
-        #
-        # renames every matching property (all of them, without a filter) to
-        # the result of evaluating the expression with `__property_name__`
-        # bound to the original name. Properties with an explicit mapping in
-        # the stream map are left to that mapping.
-        renames: dict[str, str] = {}
-        map_rule: str | None = stream_map.pop(MAPPER_MAP_OPTION, None)
-        map_filter: list[str] | None = stream_map.pop(
-            MAPPER_MAP_FILTER_OPTION,
-            None,
+        renames = self._expand_bulk_aliasing(
+            stream_map,
+            key_properties_overridden=key_properties_overridden,
         )
-        if map_filter is not None and map_rule is None:
-            msg = (
-                f"Option '{MAPPER_MAP_FILTER_OPTION}' in "
-                f"'{self.stream_alias}' stream map config requires "
-                f"'{MAPPER_MAP_OPTION}' to also be set."
-            )
-            raise StreamMapConfigError(msg)
-        if map_rule is not None:
-            if not isinstance(map_rule, str):
-                msg = (
-                    f"Option '{MAPPER_MAP_OPTION}' in '{self.stream_alias}' "
-                    "stream map config must be a string expression."
-                )
-                raise StreamMapConfigError(msg)
-            if map_filter is not None and (
-                not isinstance(map_filter, list)
-                or not all(isinstance(pattern, str) for pattern in map_filter)
-            ):
-                msg = (
-                    f"Option '{MAPPER_MAP_FILTER_OPTION}' in "
-                    f"'{self.stream_alias}' stream map config must be a list "
-                    "of glob pattern strings."
-                )
-                raise StreamMapConfigError(msg)
-            try:
-                map_rule_parsed: ast.Expr = ast.parse(map_rule).body[0]  # type: ignore[assignment]
-            except (SyntaxError, IndexError) as ex:
-                msg = f"Failed to parse expression {map_rule}."
-                raise MapExpressionError(msg) from ex
-
-            raw_properties = list(self.raw_schema.get("properties", {}))
-            for prop_key in raw_properties:
-                if prop_key in stream_map:
-                    continue
-                if map_filter is not None and not any(
-                    fnmatch.fnmatchcase(prop_key, pattern) for pattern in map_filter
-                ):
-                    continue
-                new_name = self._eval(
-                    expr=map_rule,
-                    expr_parsed=map_rule_parsed,
-                    record={"__property_name__": prop_key},
-                    property_name=None,
-                )
-                if not isinstance(new_name, str) or not new_name:
-                    msg = (
-                        f"Option '{MAPPER_MAP_OPTION}' in "
-                        f"'{self.stream_alias}' stream map config must "
-                        f"evaluate to a non-empty string, got {new_name!r} "
-                        f"for property '{prop_key}'."
-                    )
-                    raise StreamMapConfigError(msg)
-                if new_name != prop_key:
-                    renames[prop_key] = new_name
-
-            targets = list(renames.values())
-            collisions = sorted({
-                target
-                for target in targets
-                if targets.count(target) > 1
-                or target in stream_map
-                or (target in raw_properties and target not in renames)
-            })
-            if collisions:
-                msg = (
-                    f"Option '{MAPPER_MAP_OPTION}' in '{self.stream_alias}' "
-                    "stream map config renames multiple properties to, or "
-                    f"collides with an existing property: {collisions}."
-                )
-                raise StreamMapConfigError(msg)
-
-            for prop_key, new_name in renames.items():
-                stream_map[new_name] = prop_key
-                stream_map[prop_key] = NULL_STRING
-            if renames and not key_properties_overridden:
-                self.transformed_key_properties = [
-                    renames.get(key_property, key_property)
-                    for key_property in self.transformed_key_properties or []
-                ]
-            if renames:
-                logger.info(
-                    "Found '%s' bulk aliasing rule: %s -> %s",
-                    self.stream_alias,
-                    map_rule,
-                    renames,
-                )
 
         # Transform the schema as needed
 
@@ -783,10 +828,37 @@ class CustomStreamMap(StreamMap):
                 )
                 raise StreamMapConfigError(msg)
 
-        if renames and include_by_default and "required" in transformed_schema:
-            transformed_schema["required"] = [
-                renames.get(item, item) for item in self.raw_schema.get("required", [])
+        if not include_by_default:
+            # Preserve (possibly renamed) key properties in the schema even
+            # when a filtered bulk rule did not rename them.
+            inverse_renames = {new: old for old, new in renames.items()}
+            for key_property in self.transformed_key_properties or []:
+                source_property = inverse_renames.get(key_property, key_property)
+                raw_property = self.raw_schema.get("properties", {}).get(
+                    source_property,
+                )
+                if raw_property is not None:
+                    transformed_schema["properties"].setdefault(
+                        key_property,
+                        raw_property,
+                    )
+
+        if renames:
+            required = [
+                renames.get(item, item)
+                for item in transformed_schema.get("required", [])
             ]
+            for item in self.raw_schema.get("required", []):
+                renamed = renames.get(item, item)
+                if (
+                    renamed in transformed_schema["properties"]
+                    and renamed not in required
+                ):
+                    required.append(renamed)
+            if required:
+                transformed_schema["required"] = required
+            else:
+                transformed_schema.pop("required", None)
 
         for key_property in self.transformed_key_properties or []:
             if key_property not in transformed_schema["properties"]:
@@ -1051,16 +1123,24 @@ class PluginMapper:
             mapper: CustomStreamMap | RemoveRecordTransform
 
             if isinstance(stream_def, dict):
-                mapper = CustomStreamMap(
-                    stream_alias=stream_alias,
-                    map_transform=stream_def,
-                    map_config=self.map_config,
-                    faker_config=self.faker_config,
-                    raw_schema=schema,
-                    key_properties=key_properties,
-                    flattening_options=self.flattening_options,
-                    stream_name=stream_name,
-                )
+                try:
+                    mapper = CustomStreamMap(
+                        stream_alias=stream_alias,
+                        map_transform=stream_def,
+                        map_config=self.map_config,
+                        faker_config=self.faker_config,
+                        raw_schema=schema,
+                        key_properties=key_properties,
+                        flattening_options=self.flattening_options,
+                        stream_name=stream_name,
+                    )
+                except Exception:
+                    # Don't leave a default mapper behind on failed
+                    # registration, or a retry would silently keep it.
+                    primary = self.stream_maps.get(stream_name, [None])[0]
+                    if isinstance(primary, self.default_mapper_type):
+                        self.stream_maps.pop(stream_name, None)
+                    raise
             elif stream_def is None or (stream_def == NULL_STRING):
                 mapper = RemoveRecordTransform(
                     stream_alias=stream_alias,

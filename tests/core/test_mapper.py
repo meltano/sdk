@@ -17,7 +17,7 @@ import pytest
 import time_machine
 from typing_extensions import override
 
-from singer_sdk.exceptions import MapExpressionError
+from singer_sdk.exceptions import MapExpressionError, StreamMapConfigError
 from singer_sdk.mapper import PluginMapper, RemoveRecordTransform, md5
 from singer_sdk.singerlib import Catalog
 from singer_sdk.streams.core import Stream
@@ -1157,6 +1157,14 @@ def test_bench_simple_map_transforms(
 
 
 def _bulk_alias_mapper(stream_map: dict) -> PluginMapper:
+    """Build a mapper for the bulk-aliasing tests.
+
+    Args:
+        stream_map: Stream map config for the ``users`` stream.
+
+    Returns:
+        A registered plugin mapper.
+    """
     schema = {
         "type": "object",
         "properties": {
@@ -1228,15 +1236,82 @@ def test_bulk_property_aliasing_with_filter_and_explicit_mapping():
 
 def test_bulk_property_aliasing_collision_is_an_error():
     """Renaming two properties to the same name is a config error."""
-    from singer_sdk.exceptions import StreamMapConfigError
-
     with pytest.raises(StreamMapConfigError, match="collides"):
         _bulk_alias_mapper({"__map__": "'same'"})
 
 
 def test_map_filter_without_map_is_an_error():
     """`__map_filter__` on its own is a config error."""
-    from singer_sdk.exceptions import StreamMapConfigError
-
     with pytest.raises(StreamMapConfigError, match="__map_filter__"):
         _bulk_alias_mapper({"__map_filter__": ["*Name"]})
+
+
+def test_bulk_aliasing_rename_chain():
+    """Rename chains keep every renamed property."""
+    mapper = _bulk_alias_mapper(
+        {
+            "__map__": (
+                "{'userId': 'firstName', 'firstName': 'lastName',"
+                " 'lastName': 'surname'}"
+                ".get(__property_name__, __property_name__)"
+            ),
+        },
+    )
+    stream_map = mapper.stream_maps["users"][0]
+    result = stream_map.transform(
+        {"userId": 1, "firstName": "A", "lastName": "B", "age": 3},
+    )
+    assert result == {"firstName": 1, "lastName": "A", "surname": "B", "age": 3}
+    assert set(stream_map.transformed_schema["properties"]) == {
+        "firstName",
+        "lastName",
+        "surname",
+        "age",
+    }
+
+
+def test_bulk_aliasing_explicit_output_wins():
+    """A source with an explicit mapping is not also bulk-renamed."""
+    mapper = _bulk_alias_mapper(
+        {"__map__": "__property_name__.lower()", "given_name": "firstName"},
+    )
+    stream_map = mapper.stream_maps["users"][0]
+    result = stream_map.transform(
+        {"userId": 1, "firstName": "A", "lastName": "B", "age": 3},
+    )
+    assert result == {
+        "userid": 1,
+        "firstName": "A",
+        "given_name": "A",
+        "lastname": "B",
+        "age": 3,
+    }
+
+
+def test_bulk_aliasing_null_map_is_an_error():
+    """`__map__: null` is invalid config, not a silent no-op."""
+    with pytest.raises(StreamMapConfigError, match="must be a string"):
+        _bulk_alias_mapper({"__map__": None})
+
+
+def test_bulk_aliasing_else_null_keeps_filtered_key_and_required():
+    """Filtered-out keys survive `__else__: null`; renamed required kept."""
+    mapper = _bulk_alias_mapper(
+        {
+            "__else__": None,
+            "__map__": "__property_name__.lower()",
+            "__map_filter__": ["firstName"],
+        },
+    )
+    stream_map = mapper.stream_maps["users"][0]
+    assert stream_map.transform(
+        {"userId": 1, "firstName": "A", "lastName": "B", "age": 3},
+    ) == {"userId": 1, "firstname": "A"}
+    assert set(stream_map.transformed_schema["properties"]) == {
+        "userId",
+        "firstname",
+    }
+    assert set(stream_map.transformed_schema["required"]) == {
+        "userId",
+        "firstname",
+    }
