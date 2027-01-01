@@ -460,8 +460,21 @@ def test_map_transforms(
     )
 
 
+@pytest.mark.parametrize("expr", ["try_cast(", "try_cast(1, 'unknown')"])
+def test_invalid_try_cast(expr, sample_stream, sample_catalog_obj, stream_map_config):
+    with pytest.raises(MapExpressionError):
+        _run_transform(
+            stream_maps={"singular": {"count": expr}},
+            stream_map_config=stream_map_config,
+            sample_stream=sample_stream,
+            sample_catalog_obj=sample_catalog_obj,
+        )
+
+
 def test_try_cast_rejects_unknown_type():
-    with pytest.raises(ValueError, match="Unsupported try_cast type"):
+    with pytest.raises(MapExpressionError, match="Invalid default"):
+        try_cast("bad", "int", default="invalid")
+    with pytest.raises(MapExpressionError, match="Unsupported try_cast type"):
         try_cast("12", "integer", default=0)
 
 
@@ -470,7 +483,7 @@ def test_try_cast_transforms(sample_stream, sample_catalog_obj, stream_map_confi
         stream_maps={
             "singular": {
                 "count": "try_cast('12', 'int')",
-                "missing": "try_cast(None, 'int')",
+                "missing": "try_cast (None, caster='int')",
                 "price": "try_cast('bad', 'float', default=0.5)",
                 "__else__": None,
             },
@@ -481,6 +494,7 @@ def test_try_cast_transforms(sample_stream, sample_catalog_obj, stream_map_confi
     )
     assert output["singular"][0] == {"count": 12, "missing": None, "price": 0.5}
     properties = schemas["singular"]["properties"]
+    assert set(properties["missing"]["type"]) == {"integer", "null"}
     assert "integer" in properties["count"]["type"]
     assert "number" in properties["price"]["type"]
 

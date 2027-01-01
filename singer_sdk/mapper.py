@@ -94,23 +94,39 @@ def sha256(string: str) -> str:
     return hashlib.sha256(string.encode("utf-8")).hexdigest()
 
 
-def _numeric_type(expr: str, default: th.JSONTypeHelper) -> th.JSONTypeHelper:
-    if expr.startswith("float("):
-        return th.DecimalType()
-    if expr.startswith("int("):
-        return th.IntegerType()
-    match ast.parse(expr, mode="eval").body:
-        case ast.Call(args=[_, ast.Constant(value="int"), *_]):
-            return th.IntegerType()
-        case ast.Call(args=[_, ast.Constant(value="float"), *_]):
-            return th.DecimalType()
+def _try_cast_type(node: ast.AST) -> th.JSONTypeHelper | None:
+    """Infer the schema of a top-level try_cast expression.
+
+    Args:
+        node: Parsed stream map expression.
+
+    Returns:
+        A nullable numeric type, or None for other expressions.
+
+    Raises:
+        MapExpressionError: If the cast does not specify a supported literal.
+    """
+    match node:
+        case ast.Expr(value=ast.Call(func=ast.Name(id="try_cast")) as call):
+            pass
         case _:
-            return default
+            return None
+
+    caster = next((kw.value for kw in call.keywords if kw.arg == "caster"), None)
+    if call.args[1:]:
+        caster = call.args[1]
+    if isinstance(caster, ast.Constant):
+        if caster.value == "int":
+            return th.IntegerType(nullable=True)
+        if caster.value == "float":
+            return th.DecimalType(nullable=True)
+    msg = "try_cast requires a literal 'int' or 'float' caster"
+    raise MapExpressionError(msg)
 
 
 def try_cast(
     value: object,
-    caster: str,
+    caster: object,
     default: object = None,
 ) -> object:
     """Convert a value to a number, falling back only on conversion errors.
@@ -124,14 +140,19 @@ def try_cast(
         The converted number or the supplied default.
 
     Raises:
-        ValueError: If the requested cast is unsupported.
+        MapExpressionError: If the caster or fallback is invalid.
     """
-    if caster not in {"int", "float"}:
+    if not isinstance(caster, str) or caster not in {"int", "float"}:
         msg = f"Unsupported try_cast type: {caster!r}"
-        raise ValueError(msg)
-    convert: t.Callable[..., int | float] = int if caster == "int" else float
+        raise MapExpressionError(msg)
+    allowed = (int,) if caster == "int" else (int, float)
+    if default is not None and type(default) not in allowed:
+        msg = f"Invalid default for try_cast to {caster}"
+        raise MapExpressionError(msg)
+    if not isinstance(value, (str, int, float, bytes, bytearray)):
+        return default
     try:
-        return convert(value)
+        return int(value) if caster == "int" else float(value)
     except (TypeError, ValueError):
         return default
 
@@ -570,8 +591,11 @@ class CustomStreamMap(StreamMap):
         if expr == "record":
             return th.CustomType(self.raw_schema)
 
-        if expr.startswith(("float(", "int(", "try_cast(")):
-            return _numeric_type(expr, default)
+        if expr.startswith("float("):
+            return th.DecimalType()
+
+        if expr.startswith("int("):
+            return th.IntegerType()
 
         if expr.startswith(("str(", "uuid4(")):
             return th.StringType()
@@ -693,18 +717,19 @@ class CustomStreamMap(StreamMap):
                     # Set default type if property exists already in JSON Schema
                     default_type = th.CustomType(existing_schema)
 
-                transformed_schema["properties"].update(
-                    th.Property(
-                        prop_key,
-                        self._eval_type(prop_def, default=default_type),
-                    ).to_dict(),
-                )
                 try:
                     parsed_def: ast.Expr = ast.parse(prop_def).body[0]  # type: ignore[assignment]
                     stream_map_parsed.append((prop_key, prop_def, parsed_def))
                 except (SyntaxError, IndexError) as ex:
                     msg = f"Failed to parse expression {prop_def}."
                     raise MapExpressionError(msg) from ex
+                transformed_schema["properties"].update(
+                    th.Property(
+                        prop_key,
+                        _try_cast_type(parsed_def)
+                        or self._eval_type(prop_def, default=default_type),
+                    ).to_dict(),
+                )
 
             else:
                 msg = (
