@@ -478,6 +478,38 @@ def test_try_cast_rejects_unknown_type():
         try_cast("12", "integer", default=0)
 
 
+@pytest.mark.parametrize("expr", ["try_cast('bad', 'int', 0)", "try_cast(None, 'int')"])
+def test_try_cast_key_rejects_fallback(
+    expr, sample_stream, sample_catalog_obj, stream_map_config
+):
+    with pytest.raises(MapExpressionError, match="key property"):
+        _run_transform(
+            stream_maps={"singular": {"__key_properties__": ["key"], "key": expr}},
+            stream_map_config=stream_map_config,
+            sample_stream=sample_stream,
+            sample_catalog_obj=sample_catalog_obj,
+        )
+
+
+def test_try_cast_key_preserves_zero(
+    sample_stream, sample_catalog_obj, stream_map_config
+):
+    output, _ = _run_transform(
+        stream_maps={
+            "singular": {
+                "__key_properties__": ["key"],
+                "key": "try_cast('0', 'int', 42)",
+                "other": "try_cast('bad', 'int', 42)",
+            },
+        },
+        stream_map_config=stream_map_config,
+        sample_stream=sample_stream,
+        sample_catalog_obj=sample_catalog_obj,
+    )
+    assert output["singular"][0]["key"] == 0
+    assert output["singular"][0]["other"] == 42
+
+
 def test_try_cast_transforms(sample_stream, sample_catalog_obj, stream_map_config):
     output, schemas = _run_transform(
         stream_maps={

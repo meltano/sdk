@@ -137,7 +137,20 @@ def try_cast(
         default: Result if the conversion fails.
 
     Returns:
-        The converted number or the supplied default.
+        The converted number or the supplied default. Invalid casters or
+        incompatible defaults raise MapExpressionError.
+    """
+    result = _convert_number(value, caster, default)
+    return default if result is None else result
+
+
+def _convert_number(
+    value: object, caster: object, default: object
+) -> int | float | None:
+    """Validate arguments before converting a stream map value.
+
+    Returns:
+        A number on success or None on conversion failure.
 
     Raises:
         MapExpressionError: If the caster or fallback is invalid.
@@ -150,11 +163,27 @@ def try_cast(
         msg = f"Invalid default for try_cast to {caster}"
         raise MapExpressionError(msg)
     if not isinstance(value, (str, int, float, bytes, bytearray)):
-        return default
+        return None
     try:
         return int(value) if caster == "int" else float(value)
     except (TypeError, ValueError):
-        return default
+        return None
+
+
+def _try_cast_key(value: object, caster: object, default: object = None) -> int | float:
+    """Convert a key without collapsing distinct inputs to one fallback.
+
+    Returns:
+        The converted number.
+
+    Raises:
+        MapExpressionError: If the key cannot be converted.
+    """
+    result = _convert_number(value, caster, default)
+    if result is None:
+        msg = "Cannot use a try_cast fallback for a key property"
+        raise MapExpressionError(msg)
+    return result
 
 
 def uuid4() -> str:
@@ -475,6 +504,9 @@ class CustomStreamMap(StreamMap):
         self.expr_evaluator: simpleeval.EvalWithCompoundTypes = _MapperEval(
             functions=self.functions,
         )
+        self._key_evaluator = _MapperEval(
+            functions={**self.functions, "try_cast": _try_cast_key},
+        )
         self.fake = self._init_faker_instance()
 
     @override
@@ -553,8 +585,13 @@ class CustomStreamMap(StreamMap):
             # Allow access to original property value if applicable
             names["self"] = record[property_name]
         try:
-            self.expr_evaluator.names = names
-            result: str | int | float = self.expr_evaluator.eval(
+            evaluator = (
+                self._key_evaluator
+                if property_name in (self.transformed_key_properties or [])
+                else self.expr_evaluator
+            )
+            evaluator.names = names
+            result: str | int | float = evaluator.eval(
                 expr,
                 previously_parsed=expr_parsed,
             )
