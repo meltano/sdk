@@ -94,6 +94,98 @@ def sha256(string: str) -> str:
     return hashlib.sha256(string.encode("utf-8")).hexdigest()
 
 
+def _try_cast_type(node: ast.AST) -> th.JSONTypeHelper | None:
+    """Infer the schema of a top-level try_cast expression.
+
+    Args:
+        node: Parsed stream map expression.
+
+    Returns:
+        A nullable numeric type, or None for other expressions.
+
+    Raises:
+        MapExpressionError: If the cast does not specify a supported literal.
+    """
+    match node:
+        case ast.Expr(value=ast.Call(func=ast.Name(id="try_cast")) as call):
+            pass
+        case _:
+            return None
+
+    caster = next((kw.value for kw in call.keywords if kw.arg == "caster"), None)
+    if call.args[1:]:
+        caster = call.args[1]
+    if isinstance(caster, ast.Constant):
+        if caster.value == "int":
+            return th.IntegerType(nullable=True)
+        if caster.value == "float":
+            return th.DecimalType(nullable=True)
+    msg = "try_cast requires a literal 'int' or 'float' caster"
+    raise MapExpressionError(msg)
+
+
+def try_cast(
+    value: object,
+    caster: object,
+    default: object = None,
+) -> object:
+    """Convert a value to a number, falling back only on conversion errors.
+
+    Args:
+        value: Input value from the expression.
+        caster: Either "int" or "float".
+        default: Result if the conversion fails.
+
+    Returns:
+        The converted number or the supplied default. Invalid casters or
+        incompatible defaults raise MapExpressionError.
+    """
+    result = _convert_number(value, caster, default)
+    return default if result is None else result
+
+
+def _convert_number(
+    value: object, caster: object, default: object
+) -> int | float | None:
+    """Validate arguments before converting a stream map value.
+
+    Returns:
+        A number on success or None on conversion failure.
+
+    Raises:
+        MapExpressionError: If the caster or fallback is invalid.
+    """
+    if not isinstance(caster, str) or caster not in {"int", "float"}:
+        msg = f"Unsupported try_cast type: {caster!r}"
+        raise MapExpressionError(msg)
+    allowed = (int,) if caster == "int" else (int, float)
+    if default is not None and type(default) not in allowed:
+        msg = f"Invalid default for try_cast to {caster}"
+        raise MapExpressionError(msg)
+    if not isinstance(value, (str, int, float, bytes, bytearray)):
+        return None
+    try:
+        return int(value) if caster == "int" else float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _try_cast_key(value: object, caster: object, default: object = None) -> int | float:
+    """Convert a key without collapsing distinct inputs to one fallback.
+
+    Returns:
+        The converted number.
+
+    Raises:
+        MapExpressionError: If the key cannot be converted.
+    """
+    result = _convert_number(value, caster, default)
+    if result is None:
+        msg = "Cannot use a try_cast fallback for a key property"
+        raise MapExpressionError(msg)
+    return result
+
+
 def uuid4() -> str:
     """Generate a random UUID for use in a stream map expression.
 
@@ -412,6 +504,9 @@ class CustomStreamMap(StreamMap):
         self.expr_evaluator: simpleeval.EvalWithCompoundTypes = _MapperEval(
             functions=self.functions,
         )
+        self._key_evaluator = _MapperEval(
+            functions={**self.functions, "try_cast": _try_cast_key},
+        )
         self.fake = self._init_faker_instance()
 
     @override
@@ -448,6 +543,7 @@ class CustomStreamMap(StreamMap):
         funcs["datetime"] = simpleeval.ModuleWrapper(dt)
         funcs["bool"] = bool
         funcs["json"] = simpleeval.ModuleWrapper(json)
+        funcs["try_cast"] = try_cast
         funcs["uuid4"] = uuid4
         funcs["check_uuid"] = check_uuid
         return funcs
@@ -489,8 +585,13 @@ class CustomStreamMap(StreamMap):
             # Allow access to original property value if applicable
             names["self"] = record[property_name]
         try:
-            self.expr_evaluator.names = names
-            result: str | int | float = self.expr_evaluator.eval(
+            evaluator = (
+                self._key_evaluator
+                if property_name in (self.transformed_key_properties or [])
+                else self.expr_evaluator
+            )
+            evaluator.names = names
+            result: str | int | float = evaluator.eval(
                 expr,
                 previously_parsed=expr_parsed,
             )
@@ -653,18 +754,19 @@ class CustomStreamMap(StreamMap):
                     # Set default type if property exists already in JSON Schema
                     default_type = th.CustomType(existing_schema)
 
-                transformed_schema["properties"].update(
-                    th.Property(
-                        prop_key,
-                        self._eval_type(prop_def, default=default_type),
-                    ).to_dict(),
-                )
                 try:
                     parsed_def: ast.Expr = ast.parse(prop_def).body[0]  # type: ignore[assignment]
                     stream_map_parsed.append((prop_key, prop_def, parsed_def))
                 except (SyntaxError, IndexError) as ex:
                     msg = f"Failed to parse expression {prop_def}."
                     raise MapExpressionError(msg) from ex
+                transformed_schema["properties"].update(
+                    th.Property(
+                        prop_key,
+                        _try_cast_type(parsed_def)
+                        or self._eval_type(prop_def, default=default_type),
+                    ).to_dict(),
+                )
 
             else:
                 msg = (
