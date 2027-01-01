@@ -18,7 +18,7 @@ import time_machine
 from typing_extensions import override
 
 from singer_sdk.exceptions import MapExpressionError
-from singer_sdk.mapper import PluginMapper, RemoveRecordTransform, md5
+from singer_sdk.mapper import PluginMapper, RemoveRecordTransform, md5, try_cast
 from singer_sdk.singerlib import Catalog
 from singer_sdk.streams.core import Stream
 from singer_sdk.tap_base import Tap
@@ -458,6 +458,31 @@ def test_map_transforms(
         sample_stream=sample_stream,
         sample_catalog_obj=sample_catalog_obj,
     )
+
+
+def test_try_cast_rejects_unknown_type():
+    with pytest.raises(ValueError, match="Unsupported try_cast type"):
+        try_cast("12", "integer", default=0)
+
+
+def test_try_cast_transforms(sample_stream, sample_catalog_obj, stream_map_config):
+    output, schemas = _run_transform(
+        stream_maps={
+            "singular": {
+                "count": "try_cast('12', 'int')",
+                "missing": "try_cast(None, 'int')",
+                "price": "try_cast('bad', 'float', default=0.5)",
+                "__else__": None,
+            },
+        },
+        stream_map_config=stream_map_config,
+        sample_stream=sample_stream,
+        sample_catalog_obj=sample_catalog_obj,
+    )
+    assert output["singular"][0] == {"count": 12, "missing": None, "price": 0.5}
+    properties = schemas["singular"]["properties"]
+    assert "integer" in properties["count"]["type"]
+    assert "number" in properties["price"]["type"]
 
 
 def test_uuid_transforms(

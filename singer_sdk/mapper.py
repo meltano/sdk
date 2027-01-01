@@ -94,6 +94,48 @@ def sha256(string: str) -> str:
     return hashlib.sha256(string.encode("utf-8")).hexdigest()
 
 
+def _numeric_type(expr: str, default: th.JSONTypeHelper) -> th.JSONTypeHelper:
+    if expr.startswith("float("):
+        return th.DecimalType()
+    if expr.startswith("int("):
+        return th.IntegerType()
+    match ast.parse(expr, mode="eval").body:
+        case ast.Call(args=[_, ast.Constant(value="int"), *_]):
+            return th.IntegerType()
+        case ast.Call(args=[_, ast.Constant(value="float"), *_]):
+            return th.DecimalType()
+        case _:
+            return default
+
+
+def try_cast(
+    value: object,
+    caster: str,
+    default: object = None,
+) -> object:
+    """Convert a value to a number, falling back only on conversion errors.
+
+    Args:
+        value: Input value from the expression.
+        caster: Either "int" or "float".
+        default: Result if the conversion fails.
+
+    Returns:
+        The converted number or the supplied default.
+
+    Raises:
+        ValueError: If the requested cast is unsupported.
+    """
+    if caster not in {"int", "float"}:
+        msg = f"Unsupported try_cast type: {caster!r}"
+        raise ValueError(msg)
+    convert: t.Callable[..., int | float] = int if caster == "int" else float
+    try:
+        return convert(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def uuid4() -> str:
     """Generate a random UUID for use in a stream map expression.
 
@@ -448,6 +490,7 @@ class CustomStreamMap(StreamMap):
         funcs["datetime"] = simpleeval.ModuleWrapper(dt)
         funcs["bool"] = bool
         funcs["json"] = simpleeval.ModuleWrapper(json)
+        funcs["try_cast"] = try_cast
         funcs["uuid4"] = uuid4
         funcs["check_uuid"] = check_uuid
         return funcs
@@ -527,11 +570,8 @@ class CustomStreamMap(StreamMap):
         if expr == "record":
             return th.CustomType(self.raw_schema)
 
-        if expr.startswith("float("):
-            return th.DecimalType()
-
-        if expr.startswith("int("):
-            return th.IntegerType()
+        if expr.startswith(("float(", "int(", "try_cast(")):
+            return _numeric_type(expr, default)
 
         if expr.startswith(("str(", "uuid4(")):
             return th.StringType()
