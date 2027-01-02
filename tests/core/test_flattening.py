@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+
 import pytest
 
 from singer_sdk.exceptions import ConfigValidationError
@@ -292,8 +294,59 @@ def test_flatten_combined_schemas():
                     },
                 },
             },
+            "id": {
+                "oneOf": [
+                    {"type": "integer"},
+                    {"type": "string", "format": "uuid"},
+                ],
+            },
         },
     }
+
+
+@pytest.mark.parametrize(
+    "property_schema",
+    [
+        pytest.param(
+            {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+            id="integer or null",
+        ),
+        pytest.param(
+            {"anyOf": [{"type": "null"}, {"type": "string"}]},
+            id="null first",
+        ),
+        pytest.param(
+            {"oneOf": [{"type": ["number", "null"]}, {"type": "boolean"}]},
+            id="list of types",
+        ),
+        pytest.param(
+            {"anyOf": [{"enum": ["a", "b"]}, {"type": "null"}]},
+            id="no type",
+        ),
+        pytest.param(
+            {
+                "description": "A score",
+                "anyOf": [{"type": "integer"}, {"type": "null"}],
+            },
+            id="annotation first",
+        ),
+        pytest.param(
+            {"anyOf": [True, {"type": "null"}]},
+            id="boolean schema",
+        ),
+    ],
+)
+def test_flatten_schema_keeps_combined_primitive_types(property_schema: dict):
+    """Combined schemas of primitive types are not dropped from the schema."""
+    schema = {
+        "type": "object",
+        "properties": {
+            "id": {"type": "string"},
+            "value": property_schema,
+        },
+    }
+    expected = copy.deepcopy(schema)
+    assert flatten_schema(schema, max_level=1) == expected
 
 
 def test_flatten_key_with_long_names(subtests: pytest.Subtests):
