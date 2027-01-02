@@ -515,7 +515,11 @@ def _conform_uniform_list(
     unmapped_properties = []
     output = []
     for item in element:
-        if is_object_type(item_schema) and isinstance(item, dict):
+        if (
+            isinstance(item, dict)
+            and is_object_type(item_schema)
+            and "properties" in item_schema
+        ):
             (
                 output_item,
                 sub_unmapped_properties,

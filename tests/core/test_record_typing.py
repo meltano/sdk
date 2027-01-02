@@ -49,12 +49,46 @@ from singer_sdk.helpers.conform import DatetimeErrorTreatmentEnum, TypeConforman
                 "not found in catalog schema. Ignoring."
             ),
         ),
+        (
+            {"tags": [{"name": "a", "created": parse("2021-08-25T20:05:28+00:00")}]},
+            {
+                "properties": {
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "created": {"type": "string", "format": "date-time"},
+                            },
+                        },
+                    },
+                },
+            },
+            {"tags": [{"created": "2021-08-25T20:05:28.000000+00:00"}]},
+            (
+                "Properties ('tags.name',) were present in the 'test-stream' stream "
+                "but not found in catalog schema. Ignoring."
+            ),
+        ),
+        (
+            {"meta": {"a": 1}, "tags": [{"name": "a"}, {"score": 2}]},
+            {
+                "properties": {
+                    "meta": {"type": "object"},
+                    "tags": {"type": "array", "items": {"type": "object"}},
+                },
+            },
+            {"meta": {"a": 1}, "tags": [{"name": "a"}, {"score": 2}]},
+            None,
+        ),
     ],
     ids=[
         "datetime with offset",
         "datetime with timezone",
         "datetime without timezone",
         "ignored_props_message",
+        "array of objects with properties",
+        "array of objects without properties",
     ],
 )
 def test_conform_record_data_types(
