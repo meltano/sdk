@@ -405,12 +405,17 @@ def _flatten_schema(  # noqa: C901, PLR0912
             and len(composite) > 0
             and (first_element := _first(composite))
         ):
-            if first_element["type"] == "string":
+            first_type = first_element.get("type")
+            if first_type == "string":
                 items.append((new_key, {**first_element, "type": ["null", "string"]}))
-            elif first_element["type"] == "array":
+            elif first_type == "array":
                 items.append((new_key, {**first_element, "type": ["null", "array"]}))
-            elif first_element["type"] == "object":
+            elif first_type == "object":
                 items.append((new_key, {**first_element, "type": ["null", "object"]}))
+            else:
+                # Keep other combined schemas as they are, such as an integer
+                # that can also be null
+                items.append((new_key, field_schema))
         else:
             # Handle typeless properties (e.g., "PropertyName": {})
             # Treat them as string type to allow JSON serialization
