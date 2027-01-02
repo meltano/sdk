@@ -24,12 +24,15 @@ DEFAULT_MAX_KEY_LENGTH = 255
 
 _LOWERCASE_RE = re.compile(r"[a-z]")
 _NULL_OBJECT_ARRAY_TYPES: frozenset[str] = frozenset({"null", "object", "array"})
+_COMBINED_SCHEMA_KEYWORDS = ("anyOf", "oneOf", "allOf")
 
-_T = t.TypeVar("_T")
 
-
-def _first(iterable: t.Iterable[_T]) -> _T | None:
-    return next(iter(iterable), None)
+def _combined_options(schema: dict[str, t.Any]) -> list[t.Any] | None:
+    for keyword in _COMBINED_SCHEMA_KEYWORDS:
+        options = schema.get(keyword)
+        if isinstance(options, list) and options:
+            return options
+    return None
 
 
 class PluginFlatteningConfig(t.TypedDict, total=False):
@@ -399,13 +402,11 @@ def _flatten_schema(  # noqa: C901, PLR0912
             else:
                 items.append((new_key, field_schema))
         # Handle oneOf, anyOf, etc.
-        elif (
-            (composite := _first(field_schema.values()))
-            and isinstance(composite, list)
-            and len(composite) > 0
-            and (first_element := _first(composite))
-        ):
-            first_type = first_element.get("type")
+        elif composite := _combined_options(field_schema):
+            first_element = composite[0]
+            first_type = (
+                first_element.get("type") if isinstance(first_element, dict) else None
+            )
             if first_type == "string":
                 items.append((new_key, {**first_element, "type": ["null", "string"]}))
             elif first_type == "array":
